@@ -13,15 +13,15 @@ Di hosting: Vercel (runtime `vercel-php`) dan TiDB Cloud (kompatibel MySQL).
 
 ## Menjalankan di XAMPP (laptop)
 1. Salin folder `konveksi-sistem` ke `htdocs`, lalu nyalakan Apache dan MySQL di XAMPP.
-2. Buat basis data `konveksi_db` dan impor skema:
-   `mysql -u root konveksi_db < database/konveksi_db.sql`
-3. Buka http://localhost/konveksi-sistem — saat belum ada akun, halaman
-   **Buat Akun Pertama** muncul (hanya dari komputer sendiri). Buat akun admin dan staff.
-4. Opsional, data latihan fiktif: `mysql -u root konveksi_db < database/data_contoh.sql`
-   (impor setelah akun dibuat).
+2. Buka http://localhost/konveksi-sistem — basis data `affortebel_konveksi` dan tabelnya
+   dibuat otomatis, lalu halaman **Buat Akun Pertama** muncul (hanya dari komputer sendiri).
+3. Login sebagai admin. Untuk data latihan fiktif, buka http://localhost/konveksi-sistem/data-contoh
+   lalu klik **Isi Data Contoh**.
 
-Bila user MySQL bukan root tanpa kata sandi, atur variabel lingkungan
-`KONVEKSI_DB_USER` dan `KONVEKSI_DB_PASS`, atau ubah nilai bawaan di `config/database.php`.
+Bila user MySQL bukan root tanpa kata sandi, atur variabel lingkungan `KONVEKSI_DB_USER` dan
+`KONVEKSI_DB_PASS`, atau ubah nilai bawaan di `config/database.php`. Untuk memakai basis data lain,
+atur `KONVEKSI_DB_NAME_APP`. Struktur basis data lama dapat disamakan lewat
+http://localhost/konveksi-sistem/tools/perbarui-skema (hanya menambah tabel dan kolom).
 
 ## Hosting di Vercel
 `vercel.json` mengarahkan semua permintaan ke `api/index.php` (runtime `vercel-php@0.7.4`,
@@ -36,7 +36,7 @@ hanya sementara (`includes/awan.php`). Variabel lingkungan yang dipakai:
 | `KONVEKSI_DB_PASS` | kata sandi TiDB |
 | `KONVEKSI_DB_SSL` | `1` |
 | `KONVEKSI_KODE_PASANG` | kode rahasia (min. 8 karakter) untuk membuat akun pertama |
-| `KONVEKSI_DB_NAME_APP` | opsional; bawaan di hosting `affortebel_konveksi` (dibuat otomatis) |
+| `KONVEKSI_DB_NAME_APP` | opsional; bawaan `affortebel_konveksi` (dibuat otomatis) |
 
 Tabel dibuat otomatis pada kunjungan pertama, lalu halaman Buat Akun Pertama meminta kode pasang.
 

@@ -8,7 +8,7 @@
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/database.php';
 startSession();
-if (AWAN) pastikanSkema();
+pastikanSkema();   // buat tabel bila basis data masih kosong
 $pdo = getDB();
 
 if ((int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn() > 0) {

@@ -11,7 +11,7 @@ require_once __DIR__ . '/config/database.php';
 startSession();
 
 // Pemasangan pertama: buat tabel (di hosting) dan arahkan ke pembuatan akun bila belum ada akun.
-if (AWAN) pastikanSkema();
+pastikanSkema();   // buat tabel bila basis data masih kosong
 if ((int) getDB()->query('SELECT COUNT(*) FROM users')->fetchColumn() === 0) {
     header('Location: ' . BASE_URL . '/pasang');
     exit;

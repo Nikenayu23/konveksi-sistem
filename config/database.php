@@ -4,7 +4,7 @@
 //  Nilai bawaan cocok untuk XAMPP (root tanpa kata sandi).
 //  Di hosting (Vercel) nilai diambil dari variabel lingkungan:
 //  KONVEKSI_DB_HOST, _PORT, _USER, _PASS, _SSL, dan
-//  KONVEKSI_DB_NAME_APP (bawaan di hosting: affortebel_konveksi).
+//  KONVEKSI_DB_NAME_APP (bawaan: affortebel_konveksi, dibuat otomatis).
 // ============================================================
 require_once __DIR__ . '/../includes/awan.php';
 
@@ -12,7 +12,7 @@ define('DB_HOST', getenv('KONVEKSI_DB_HOST') ?: 'localhost');
 define('DB_PORT', getenv('KONVEKSI_DB_PORT') ?: '3306');
 define('DB_USER', getenv('KONVEKSI_DB_USER') ?: 'root');      // ganti sesuai user MySQL Anda
 define('DB_PASS', getenv('KONVEKSI_DB_PASS') ?: '');          // ganti sesuai password MySQL Anda
-define('DB_NAME', getenv('KONVEKSI_DB_NAME_APP') ?: (AWAN ? 'affortebel_konveksi' : 'konveksi_db'));
+define('DB_NAME', getenv('KONVEKSI_DB_NAME_APP') ?: 'affortebel_konveksi');   // sama di XAMPP dan Vercel
 define('DB_SSL',  getenv('KONVEKSI_DB_SSL') === '1');
 define('DB_CHARSET', 'utf8mb4');
 
@@ -42,8 +42,8 @@ function getDB(): PDO {
             try {
                 $pdo = new PDO("$dsn;dbname=" . DB_NAME, DB_USER, DB_PASS, $options);
             } catch (PDOException $e) {
-                // Di hosting: database belum ada (galat 1049) → buat otomatis.
-                if (!AWAN || ($e->errorInfo[1] ?? 0) != 1049 || !preg_match('/^[A-Za-z0-9_]+$/', DB_NAME)) throw $e;
+                // Database belum ada (galat 1049) → buat otomatis, baik di XAMPP maupun di hosting.
+                if (($e->errorInfo[1] ?? 0) != 1049 || !preg_match('/^[A-Za-z0-9_]+$/', DB_NAME)) throw $e;
                 (new PDO($dsn, DB_USER, DB_PASS, $options))->exec('CREATE DATABASE IF NOT EXISTS `' . DB_NAME . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
                 $pdo = new PDO("$dsn;dbname=" . DB_NAME, DB_USER, DB_PASS, $options);
             }
