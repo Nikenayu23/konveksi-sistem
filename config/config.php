@@ -253,8 +253,9 @@ function generateKodeOrder(PDO $pdo): string {
 //  SECURITY HELPERS
 // ============================================================
 
-function e(string $str): string {
-    return htmlspecialchars($str, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+function e(?string $str): string {
+    // NULL dianggap teks kosong (mis. kolom catatan yang belum diisi).
+    return htmlspecialchars($str ?? '', ENT_QUOTES | ENT_HTML5, 'UTF-8');
 }
 
 function sanitizeInt(mixed $val, int $default = 0): int {

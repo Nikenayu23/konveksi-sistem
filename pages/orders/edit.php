@@ -51,6 +51,7 @@ function parseKodeWarna($raw): array {
 
 // ── Proses POST ──────────────────────────────────────────────────────────────
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verifyCsrf();   // tolak permintaan tanpa token CSRF yang sah
 
     $nama_produk    = trim($_POST['nama_produk']  ?? '');
     $deskripsi      = trim($_POST['deskripsi']    ?? '');
@@ -150,6 +151,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!in_array($mime, $allowedMime, true)) { $errors[] = basename($filename) . ' harus JPG atau PNG'; continue; }
                 
                 $ext         = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+                if (!in_array($ext, $allowedExt, true)) { $errors[] = basename($filename) . ' harus berekstensi JPG atau PNG'; continue; }
                 $safeKode    = preg_replace('/[^A-Za-z0-9\-]/', '_', $kodeOrder);
                 $newFilename = $safeKode . '_' . time() . '_' . uniqid() . '.' . $ext;
                 
@@ -455,6 +457,7 @@ ob_start();
      FORM
 ══════════════════════════════════════════════════════════════════════════ -->
 <form method="POST" action="<?=BASE_URL?>/orders/edit?id=<?=$id?>" id="formEdit" enctype="multipart/form-data">
+  <?= csrfField() ?>
   <input type="hidden" name="size_list"           id="size_list_json"      value="<?=e($existingSizeListJson)?>">
   <input type="hidden" name="delete_design_files" id="delete_design_files" value="">
 

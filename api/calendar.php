@@ -6,7 +6,8 @@ require_once __DIR__ . '/../config/database.php';
 // Set header JSON
 header('Content-Type: application/json; charset=utf-8');
 
-// Cek login
+// Cek login (sesi harus dimulai dulu agar $_SESSION terbaca)
+startSession();
 if (!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])) {
     http_response_code(401);
     echo json_encode(['error' => 'Unauthorized', 'message' => 'Please login first']);
