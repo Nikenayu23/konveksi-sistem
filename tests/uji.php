@@ -134,6 +134,36 @@ $kas = (int) $satu('SELECT COUNT(*) FROM kas');
 $A->minta('/orders/edit?id=2', $dasar + ['csrf_token' => $te, 'dp' => 4500000, 'payment_status' => 'lunas']);
 tc('TC-06-02', 'Pelunasan order mencatat kas otomatis', $satu('SELECT payment_status FROM orders WHERE id = 2') === 'lunas' && (int) $satu('SELECT COUNT(*) FROM kas') === $kas + 1);
 
+// --- Kebutuhan Must tambahan (setiap kebutuhan prioritas tinggi punya test case) ---
+tc('TC-04-05', 'Kode order otomatis berformat ORD-tahun-nomor', (bool) preg_match('/^ORD-\d{4}-\d{3}$/', (string) $satu('SELECT kode_order FROM orders WHERE id = ?', [$id])));
+$n = (int) $satu('SELECT COUNT(*) FROM orders');
+$order(['kode_order' => 'ORD-2099-901', 'customer_id' => 0]);
+$order(['kode_order' => 'ORD-2099-902', 'nama_produk' => '']);
+$order(['kode_order' => 'ORD-2099-903', 'tgl_deadline' => '']);
+tc('TC-04-06', 'Order tanpa pelanggan, nama produk, atau deadline ditolak', (int) $satu('SELECT COUNT(*) FROM orders') === $n, '3 percobaan ditolak');
+$order(['kode_order' => 'ORD-2099-904', 'reseller_id' => 1, 'harga_reseller' => '']);
+tc('TC-04-07', 'Order reseller tanpa harga reseller ditolak', (int) $satu('SELECT COUNT(*) FROM orders') === $n);
+$kas0 = (int) $satu('SELECT COUNT(*) FROM kas');
+$order(['kode_order' => 'ORD-2099-905', 'qty' => 10, 'harga_jual' => 100000, 'hpp' => 70000, 'dp' => 1000000]);
+$idL = (int) $satu("SELECT id FROM orders WHERE kode_order = 'ORD-2099-905'");
+$kasL = (float) $satu("SELECT jumlah FROM kas WHERE order_id = ? AND kategori = 'Profit Order'", [$idL]);
+tc('TC-04-08', 'Order dengan DP = total langsung lunas dan kas = 10% profit', $satu('SELECT payment_status FROM orders WHERE id = ?', [$idL]) === 'lunas' && abs($kasL - 30000) < 1, 'profit Rp300.000 → kas Rp30.000');
+$A->minta('/api/order', ['csrf_token' => $t, 'action' => 'delete', 'id' => $idL]);
+tc('TC-04-09', 'Hapus order', (int) $satu('SELECT COUNT(*) FROM orders WHERE id = ?', [$idL]) === 0);
+$A->minta('/api/customer', ['csrf_token' => $t, 'action' => 'update', 'id' => 2, 'nama' => 'Himpunan Diubah', 'telp' => '0800-9', 'alamat' => 'Cikarang']);
+tc('TC-03-05', 'Ubah data pelanggan', $satu('SELECT nama FROM customers WHERE id = 2') === 'Himpunan Diubah');
+$A->minta('/orders/produksi?id=' . $id);
+$jml = (int) $satu('SELECT COUNT(*) FROM order_produksi WHERE order_id = ?', [$id]);
+$tahapUji = $satu("SELECT GROUP_CONCAT(tahap ORDER BY id) FROM order_produksi WHERE order_id = ?", [$id]);
+tc('TC-05-03', 'Tujuh tahap produksi dan token dibuat untuk order baru', $jml === 7 && strlen((string) $satu('SELECT track_token FROM orders WHERE id = ?', [$id])) === 48, (string) $tahapUji);
+$tp = $S->token('/produksi/detail?id=' . $id);
+foreach (explode(',', (string) $tahapUji) as $th) $S->minta('/api/produksi', ['csrf_token' => $tp, 'action' => 'update_tahap', 'order_id' => $id, 'tahap' => $th, 'status' => 'selesai']);
+tc('TC-05-04', 'Order otomatis selesai saat semua tahap selesai', $satu('SELECT status FROM orders WHERE id = ?', [$id]) === 'selesai');
+$L = new Klien($port);
+$L->minta('/login', ['username' => 'staff1', 'password' => 'Rahasia123']);
+$L->minta('/logout');
+tc('TC-01-07', 'Logout mengakhiri sesi', $L->minta('/produksi')['kode'] === 302, 'halaman produksi kembali meminta login');
+
 $tok = (string) $satu('SELECT track_token FROM orders WHERE id = 2');
 $r = $tamu->minta('/track?token=' . urlencode($tok));
 tc('TC-07-01', 'Pelacakan dengan token valid', $r['kode'] === 200 && str_contains($r['isi'], 'ORD-2026-002'));
