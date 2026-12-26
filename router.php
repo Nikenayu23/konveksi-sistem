@@ -10,6 +10,7 @@ $rute = trim(substr($path, strlen($base)), '/');
 if (preg_match('~^(assets/(style\.css|fonts/[a-z]+\.woff2)|uploads/[a-f0-9]+\.(png|jpg|webp))$~', $rute) && is_file(__DIR__ . '/' . $rute)) {
     return false;
 }
+if ($rute === 'cek') { require __DIR__ . '/api/cek.php'; return; }
 require __DIR__ . '/includes/bootstrap.php';
 // Di Vercel, gambar desain disimpan di database dan dikirim lewat PHP.
 if (AWAN && preg_match('~^uploads/([a-f0-9]{32}\.(png|jpg|webp))$~', $rute, $m)) {
