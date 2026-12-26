@@ -45,7 +45,15 @@ function db(): PDO
                 if (is_file($f)) { $opsi[$ca] = $f; break; }
             }
         }
-        $pdo = new PDO("mysql:host={$c['host']};port={$c['port']};dbname={$c['name']};charset=utf8mb4", $c['user'], $c['pass'], $opsi);
+        $dsn = "mysql:host={$c['host']};port={$c['port']};charset=utf8mb4";
+        try {
+            $pdo = new PDO("$dsn;dbname={$c['name']}", $c['user'], $c['pass'], $opsi);
+        } catch (PDOException $e) {
+            // Di hosting: database belum dibuat (galat 1049), buat otomatis lalu sambung ulang.
+            if (!AWAN || ($e->errorInfo[1] ?? 0) != 1049 || !preg_match('/^[A-Za-z0-9_]+$/', $c['name'])) throw $e;
+            (new PDO($dsn, $c['user'], $c['pass'], $opsi))->exec("CREATE DATABASE IF NOT EXISTS `{$c['name']}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+            $pdo = new PDO("$dsn;dbname={$c['name']}", $c['user'], $c['pass'], $opsi);
+        }
     }
     return $pdo;
 }
