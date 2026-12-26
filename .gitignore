@@ -1,4 +1,12 @@
+# Jangan pernah meng-commit data asli atau rahasia
+uploads/designs/*
+!uploads/designs/.gitkeep
+logs/*
+!logs/.gitkeep
+*.log
+.env
 config/local.php
-logs/*.log
-uploads/*
-!uploads/.htaccess
+# Dump basis data selain skema dan data contoh fiktif
+*.sql
+!database/konveksi_db.sql
+!database/data_contoh.sql

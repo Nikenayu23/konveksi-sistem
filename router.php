@@ -1,33 +1,143 @@
 <?php
-// Pintu masuk semua permintaan (Apache lewat .htaccess, atau server bawaan PHP).
-$folder = '/' . basename(__DIR__);
-$path = rawurldecode(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?: '/');
-$base = ($path === $folder || strpos($path, $folder . '/') === 0) ? $folder : '';
-define('BASE', $base);
-$rute = trim(substr($path, strlen($base)), '/');
+// ============================================================
+//  router.php — Central Router (Clean URLs)
+//  Letakkan file ini di ROOT folder konveksi-sistem/
+// ============================================================
+require_once __DIR__ . '/config/config.php';
 
-// Berkas statis: hanya CSS, huruf, dan gambar unggahan.
-if (preg_match('~^(assets/(style\.css|fonts/[a-z]+\.woff2)|uploads/[a-f0-9]+\.(png|jpg|webp))$~', $rute) && is_file(__DIR__ . '/' . $rute)) {
-    return false;
-}
-require __DIR__ . '/includes/bootstrap.php';
-// Di Vercel, gambar desain disimpan di database dan dikirim lewat PHP.
-if (AWAN && preg_match('~^uploads/([a-f0-9]{32}\.(png|jpg|webp))$~', $rute, $m)) {
-    wajibLogin();
-    kirimBerkas($m[1]);
-}
+// Ambil path dari URL, buang BASE_URL prefix jika ada
+$requestUri  = $_SERVER['REQUEST_URI'] ?? '/';
+$scriptName  = dirname($_SERVER['SCRIPT_NAME']); // mis: /konveksi-sistem
 
-$rute = preg_replace('~\.php$~', '', $rute);
-$daftar = [
-    '' => 'pages/dashboard.php', 'login' => 'login.php', 'pasang' => 'pages/pasang.php', 'logout' => 'logout.php',
-    'pelanggan' => 'pages/customers.php', 'pelanggan/form' => 'pages/customer_form.php', 'pelanggan/detail' => 'pages/customer_detail.php',
-    'pesanan' => 'pages/orders.php', 'pesanan/form' => 'pages/order_form.php', 'pesanan/detail' => 'pages/order_detail.php',
-    'produksi' => 'pages/produksi.php', 'produksi/detail' => 'pages/produksi_detail.php',
-    'kas' => 'pages/kas.php', 'kas/form' => 'pages/kas_form.php', 'track' => 'pages/track.php',
-    'api/customer' => 'api/customer.php', 'api/order' => 'api/order.php',
-    'api/produksi' => 'api/produksi.php', 'api/kas' => 'api/kas.php',
+// Bersihkan path: buang query string & base path
+$path = parse_url($requestUri, PHP_URL_PATH);
+$path = str_replace($scriptName, '', $path);       // buang subfolder
+$path = '/' . trim($path, '/');                    // normalisasi
+
+// ============================================================
+//  Definisi Route
+//  Format: 'path' => 'file relatif dari root'
+// ============================================================
+$routes = [
+    // --- Auth ---
+    '/'                     => 'index.php',
+    '/login'                => 'login.php',
+    '/logout'               => 'logout.php',
+
+    // --- Dashboard ---
+    '/dashboard'            => 'pages/dashboard.php',
+
+    // --- Orders ---
+    '/orders'               => 'pages/orders/index.php',
+    '/orders/create'        => 'pages/orders/create.php',
+    '/orders/detail'        => 'pages/orders/detail.php',
+    '/orders/edit'          => 'pages/orders/edit.php',
+    '/orders/produksi'      => 'pages/orders/produksi.php',
+
+    // --- Produksi (Staff) ---
+    '/produksi'              => 'pages/produksi/index.php',
+    '/produksi/detail'       => 'pages/produksi/detail.php',
+
+    // --- Customers ---
+    '/customers'            => 'pages/customers/index.php',
+    '/customers/create'     => 'pages/customers/create.php',
+    '/customers/edit'       => 'pages/customers/edit.php',
+    '/customers/view'       => 'pages/customers/view.php',
+
+// --- Resellers ---
+    '/resellers'            => 'pages/resellers/index.php',
+    '/resellers/create'     => 'pages/resellers/create.php',
+    '/resellers/edit'       => 'pages/resellers/edit.php',
+    '/resellers/view'       => 'pages/resellers/view.php',
+
+    // --- Keuangan ---
+    '/keuangan/kas'         => 'pages/keuangan/kas.php',
+    '/keuangan/gaji'        => 'pages/keuangan/gaji.php',
+
+    // --- Laporan ---
+    '/reports'              => 'pages/reports/index.php',
+
+    // --- Kalender ---
+    '/calendar'             => 'pages/calendar/index.php',
+
+    // --- Tracking ---
+    '/track'                => 'pages/track.php',
+
+    // --- Print ---
+    '/print/invoice'        => 'pages/print/invoice.php',
+
+    // --- API ---
+    '/api/order'            => 'api/order.php',
+    '/api/customer'         => 'api/customer.php',
+    '/api/gaji'             => 'api/gaji.php',
+    '/api/kas'              => 'api/kas.php',
+    '/api/calendar'         => 'api/calendar.php',
+    '/api/produksi'         => 'api/produksi.php',
+    '/api/reseller'         => 'api/reseller.php',
+
+    // --- Tools (internal) ---
+    '/tools/init_produksi'  => 'tools/init_produksi.php',
 ];
-if (!isset($daftar[$rute])) {
-    halamanGalat(404, 'Halaman tidak ditemukan.');
+
+// ============================================================
+//  Resolve Route
+// ============================================================
+if (array_key_exists($path, $routes)) {
+    $file = __DIR__ . '/' . $routes[$path];
+
+    if (file_exists($file)) {
+        require $file;
+        exit;
+    }
 }
-require __DIR__ . '/' . $daftar[$rute];
+
+// ============================================================
+//  404 — Route tidak ditemukan
+// ============================================================
+http_response_code(404);
+?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>404 — Halaman Tidak Ditemukan</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            background: #f8f9fa;
+            color: #333;
+        }
+        .box {
+            text-align: center;
+            padding: 3rem;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+        }
+        h1 { font-size: 5rem; margin: 0; color: #e74c3c; }
+        p  { font-size: 1.1rem; color: #666; }
+        a  {
+            display: inline-block;
+            margin-top: 1rem;
+            padding: 0.6rem 1.5rem;
+            background: #3498db;
+            color: white;
+            text-decoration: none;
+            border-radius: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <h1>404</h1>
+        <p>Halaman <strong><?= htmlspecialchars($path) ?></strong> tidak ditemukan.</p>
+        <a href="<?= BASE_URL ?>/">Kembali ke Beranda</a>
+    </div>
+</body>
+</html>

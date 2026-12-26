@@ -1,137 +1,379 @@
 <?php
-$u = wajibLogin('admin');
-wajibPost();
-$aksi = masukan($_POST, 'aksi');
-$id = (int) masukan($_POST, 'id');
+ini_set('display_errors', 1);
+ini_set('display_startup_errors', 1);
+error_reporting(E_ALL);
 
-/** Kas otomatis: keuntungan dicatat satu kali saat order lunas. */
-function sinkronKas(int $id, int $oleh): void
-{
-    $o = q('SELECT * FROM orders WHERE id = ?', [$id])->fetch();
-    $ada = q('SELECT id FROM kas WHERE order_id = ?', [$id])->fetch();
-    $untung = $o['total_harga'] - $o['hpp'] * $o['qty'];
-    if ($o['payment_status'] !== 'lunas' || $untung == 0) {
-        q('DELETE FROM kas WHERE order_id = ?', [$id]);
-        return;
-    }
-    $isi = [$untung > 0 ? 'masuk' : 'keluar', $untung > 0 ? 'Profit Order' : 'Rugi Order', 'Order ' . $o['kode_order'], abs($untung)];
-    if ($ada) q('UPDATE kas SET jenis = ?, kategori = ?, keterangan = ?, jumlah = ? WHERE id = ?', [...$isi, $ada['id']]);
-    else q('INSERT INTO kas (jenis, kategori, keterangan, jumlah, tanggal, order_id, dibuat_oleh) VALUES (?, ?, ?, ?, ?, ?, ?)', [...$isi, date('Y-m-d'), $id, $oleh]);
-}
-function kodeBaru(): string
-{
-    $awal = 'ORD-' . date('Y') . '-';
-    $n = (int) q("SELECT COALESCE(MAX(CAST(SUBSTRING(kode_order, 10) AS UNSIGNED)), 0) FROM orders WHERE kode_order LIKE ?", [$awal . '%'])->fetchColumn();
-    return $awal . str_pad((string) ($n + 1), 3, '0', STR_PAD_LEFT);
-}
-/** Menyimpan gambar desain dengan nama acak. Jenis berkas dilihat dari isinya. */
-function simpanDesain(array &$e): ?string
-{
-    $f = $_FILES['desain'] ?? null;
-    if (!$f || is_array($f['error']) || $f['error'] === UPLOAD_ERR_NO_FILE) return null;
-    if ($f['error'] !== UPLOAD_ERR_OK || $f['size'] > 2 * 1024 * 1024) { $e[] = 'Gambar desain gagal diunggah. Ukuran maksimal 2 MB.'; return null; }
-    $jenis = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp'];
-    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name']);
-    $akhiran = strtolower(pathinfo($f['name'], PATHINFO_EXTENSION));
-    if (!isset($jenis[$mime]) || !in_array($akhiran, ['png', 'jpg', 'jpeg', 'webp'], true) || !@getimagesize($f['tmp_name'])) { $e[] = 'Desain harus berupa gambar PNG, JPG, atau WebP.'; return null; }
-    if ($e) return null;
-    $nama = bin2hex(random_bytes(16)) . '.' . $jenis[$mime];
-    if (!simpanBerkas($f['tmp_name'], $nama, $mime)) throw new RuntimeException('Gambar desain tidak dapat disimpan');
-    return $nama;
+// api/order.php — Handler CRUD Order
+require_once __DIR__ . '/../config/config.php';
+require_once __DIR__ . '/../config/database.php';
+requireLogin();
+requireAdmin();
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    redirect(BASE_URL . '/pages/orders/index.php');
 }
 
-if ($aksi === 'simpan') {
-    $form = 'pesanan/form' . ($id ? "?id=$id" : '');
-    $lama = $id ? q('SELECT * FROM orders WHERE id = ?', [$id])->fetch() : null;
-    if ($id && !$lama) halamanGalat(404, 'Pesanan tidak ditemukan.');
-    $angka = fn($k) => uang(masukan($_POST, $k) === '' ? '0' : masukan($_POST, $k));
-    $d = [
-        'customer_id' => (int) masukan($_POST, 'customer_id'), 'nama_produk' => masukan($_POST, 'nama_produk'),
-        'nama_bahan' => masukan($_POST, 'nama_bahan'), 'kode_warna' => masukan($_POST, 'kode_warna'),
-        'qty' => ctype_digit(masukan($_POST, 'qty')) ? (int) masukan($_POST, 'qty') : 0,
-        'hpp' => $angka('hpp'), 'harga_jual' => $angka('harga_jual'), 'dp' => $angka('dp'),
-        'is_reseller' => masukan($_POST, 'is_reseller') === '1' ? 1 : 0, 'harga_reseller' => $angka('harga_reseller'),
-        'status' => $id ? ($lama['status'] === 'selesai' ? 'proses' : $lama['status']) : (masukan($_POST, 'status') ?: 'pending'),
-        'tgl_masuk' => masukan($_POST, 'tgl_masuk'), 'tgl_deadline' => masukan($_POST, 'tgl_deadline'),
-    ];
-    if (!$d['is_reseller']) $d['harga_reseller'] = null;
-    // Biaya tambahan ukuran: satu baris per ukuran.
-    $e = []; $ukuran = []; $surcharge = 0; $jumlahUkuran = 0;
-    $kolom = fn($k) => is_array($_POST[$k] ?? null) ? array_values($_POST[$k]) : [];
-    [$uN, $uQ, $uB] = [$kolom('ukuran'), $kolom('ukuran_qty'), $kolom('ukuran_biaya')];
-    foreach (array_slice($uN, 0, 20) as $i => $n) {
-        $n = is_string($n) ? trim($n) : '';
-        if ($n === '') continue;
-        $jq = is_string($uQ[$i] ?? null) && ctype_digit($uQ[$i]) ? (int) $uQ[$i] : 0;
-        $b = is_string($uB[$i] ?? null) ? uang(trim($uB[$i])) : null;
-        if (mb_strlen($n) > 10 || $jq < 1 || $jq > 100000 || $b === null || $b < 0 || $b > MAKS_UANG) { $e[] = 'Biaya tambahan ukuran belum lengkap atau tidak valid.'; continue; }
-        $ukuran[] = [$n, $jq, $b];
-        $surcharge += $jq * $b; $jumlahUkuran += $jq;
-    }
-    if ($jumlahUkuran > $d['qty']) $e[] = 'Jumlah pada biaya tambahan ukuran melebihi jumlah pesanan.';
-    $harga = $d['is_reseller'] ? $d['harga_reseller'] : $d['harga_jual'];
-    $total = (int) $harga * $d['qty'] + $surcharge;
-    $e = array_merge(validasiOrder($d, $total), $e);
-    if (!q('SELECT 1 FROM customers WHERE id = ?', [$d['customer_id']])->fetch()) $e[] = 'Pilih pelanggan yang terdaftar.';
-    $desain = simpanDesain($e);
-    if ($e) tolak($e, $form);
+verifyCsrf();
 
-    $d['status'] = $id ? $lama['status'] : 'pending';
-    $d += ['total_surcharge' => $surcharge, 'total_harga' => $total, 'payment_status' => statusBayar($d['dp'], $total)];
-    if ($desain) $d['desain'] = $desain;
-    $resi = masukan($_POST, 'password_resi');
-    if ($resi !== '') $d['password_resi'] = password_hash($resi, PASSWORD_DEFAULT);
-    elseif (masukan($_POST, 'hapus_password_resi') === '1') $d['password_resi'] = null;
+$pdo    = getDB();
+$action = $_POST['action'] ?? '';
+$user   = currentUser();
 
-    if (!$id) {
-        $d['token'] = bin2hex(random_bytes(16));
-        $minta = masukan($_POST, 'kode_order');
-        $d['kode_order'] = preg_match('/^ORD-\d{4}-\d{3,6}$/', $minta) && !q('SELECT 1 FROM orders WHERE kode_order = ?', [$minta])->fetch() ? $minta : kodeBaru();
+// ── Helper: Insert kas profit jika belum ada ──────────────────
+function insertKasProfit(PDO $pdo, int $orderId, string $kodeOrder, float $profit, int $userId): void {
+    if ($profit <= 0) return;
+
+    $cek = $pdo->prepare("SELECT id FROM kas WHERE order_id = ? AND kategori = 'Profit Order' LIMIT 1");
+    $cek->execute([$orderId]);
+    if ($cek->fetch()) return;
+
+    $kasProfit = round($profit * 0.10, 2);
+    $pdo->prepare("
+        INSERT INTO kas (tipe, kategori, keterangan, jumlah, order_id, tgl, created_by)
+        VALUES ('masuk', 'Profit Order', ?, ?, ?, ?, ?)
+    ")->execute([
+        '10% profit dari order ' . $kodeOrder,
+        $kasProfit,
+        $orderId,
+        date('Y-m-d'),
+        $userId,
+    ]);
+}
+
+// ── Helper: Upload design files ───────────────────────────────
+// Menerima nama field file input (default: 'design_files')
+// Mengembalikan JSON string array nama file, atau NULL jika tidak ada file
+function uploadDesignFiles(string $kodeOrder, string $fieldName = 'design_files'): ?string {
+    // Tidak ada file yang dikirim
+    if (
+        empty($_FILES[$fieldName]['name'][0]) ||
+        $_FILES[$fieldName]['error'][0] === UPLOAD_ERR_NO_FILE
+    ) {
+        return null;
     }
-    for ($coba = 1; ; $coba++) {
-        db()->beginTransaction();
-        try {
-            $k = array_keys($d);
-            if ($id) {
-                q('UPDATE orders SET ' . implode(', ', array_map(fn($x) => "$x = ?", $k)) . ' WHERE id = ?', [...array_values($d), $id]);
-                q('DELETE FROM order_sizes WHERE order_id = ?', [$id]);
-            } else {
-                q('INSERT INTO orders (' . implode(', ', $k) . ') VALUES (' . implode(', ', array_fill(0, count($k), '?')) . ')', array_values($d));
-                $baru = (int) db()->lastInsertId();
-                // Semua tahap wajib dibuat sejak awal (BUG-08).
-                foreach (array_keys(TAHAP) as $t) q('INSERT INTO order_stages (order_id, tahap) VALUES (?, ?)', [$baru, $t]);
-            }
-            foreach ($ukuran as $x) q('INSERT INTO order_sizes (order_id, ukuran, qty, biaya) VALUES (?, ?, ?, ?)', [$id ?: $baru, ...$x]);
-            sinkronKas($id ?: $baru, $u['id']);
-            db()->commit();
-            break;
-        } catch (PDOException $x) {
-            db()->rollBack();
-            // Dua admin menyimpan bersamaan: kode sama, buat kode berikutnya.
-            if (!$id && $coba < 5 && ($x->errorInfo[1] ?? 0) === 1062) { $d['kode_order'] = kodeBaru(); continue; }
-            if ($desain) hapusBerkas($desain);
-            throw $x;
+
+    $uploadDir = __DIR__ . '/../uploads/designs/';
+    if (!is_dir($uploadDir)) {
+        mkdir($uploadDir, 0755, true);
+    }
+
+    $allowedMime = ['image/jpeg', 'image/png'];
+    $allowedExt  = ['jpg', 'jpeg', 'png'];
+    $maxSize     = 5 * 1024 * 1024; // 5 MB
+    $maxFiles    = 5;
+
+    $savedFiles  = [];
+    $totalFiles  = count($_FILES[$fieldName]['name']);
+
+    for ($i = 0; $i < $totalFiles && count($savedFiles) < $maxFiles; $i++) {
+        $tmpName  = $_FILES[$fieldName]['tmp_name'][$i];
+        $origName = $_FILES[$fieldName]['name'][$i];
+        $errCode  = $_FILES[$fieldName]['error'][$i];
+        $size     = $_FILES[$fieldName]['size'][$i];
+
+        // Skip jika ada error upload atau bukan file valid
+        if ($errCode !== UPLOAD_ERR_OK || !is_uploaded_file($tmpName)) continue;
+
+        // Validasi ukuran
+        if ($size > $maxSize) continue;
+
+        // Validasi ekstensi
+        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+        if (!in_array($ext, $allowedExt, true)) continue;
+
+        // Validasi MIME type (baca dari file asli, bukan dari $_FILES)
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        $mime  = finfo_file($finfo, $tmpName);
+        finfo_close($finfo);
+        if (!in_array($mime, $allowedMime, true)) continue;
+
+        // Buat nama file unik: kode_order_index_uniqid.ext
+        $safeKode = preg_replace('/[^A-Za-z0-9\-]/', '_', $kodeOrder);
+        $newName  = $safeKode . '_' . ($i + 1) . '_' . uniqid() . '.' . $ext;
+
+        if (move_uploaded_file($tmpName, $uploadDir . $newName)) {
+            $savedFiles[] = $newName;
         }
     }
-    if ($desain && $id && $lama['desain']) hapusBerkas($lama['desain']);
-    $id = $id ?: $baru;
-    berhasil('Pesanan tersimpan.', "pesanan/detail?id=$id", ['id' => $id]);
+
+    return !empty($savedFiles) ? json_encode($savedFiles) : null;
 }
-if ($aksi === 'lunasi') {
-    db()->beginTransaction();
-    $o = q('SELECT * FROM orders WHERE id = ? FOR UPDATE', [$id])->fetch();
-    if (!$o) halamanGalat(404, 'Pesanan tidak ditemukan.');
-    q("UPDATE orders SET dp = total_harga, payment_status = 'lunas' WHERE id = ?", [$id]);
-    sinkronKas($id, $u['id']);
-    db()->commit();
-    berhasil('Pelunasan dicatat.', "pesanan/detail?id=$id");
+
+// ── Helper: Hapus design files dari disk ─────────────────────
+function deleteDesignFiles(?string $designFilesJson): void {
+    if (!$designFilesJson) return;
+    $files = json_decode($designFilesJson, true);
+    if (!is_array($files)) return;
+
+    $uploadDir = __DIR__ . '/../uploads/designs/';
+    foreach ($files as $filename) {
+        $path = $uploadDir . basename($filename); // basename() cegah path traversal
+        if (file_exists($path)) {
+            unlink($path);
+        }
+    }
 }
-if ($aksi === 'hapus') {
-    $o = q('SELECT * FROM orders WHERE id = ?', [$id])->fetch();
-    if (!$o) halamanGalat(404, 'Pesanan tidak ditemukan.');
-    if ($o['payment_status'] !== 'belum') tolak(['Pesanan yang sudah dibayar tidak dapat dihapus.'], "pesanan/detail?id=$id");
-    q('DELETE FROM orders WHERE id = ?', [$id]);
-    if ($o['desain']) hapusBerkas($o['desain']);
-    berhasil('Pesanan dihapus.', 'pesanan');
+
+// ── Helper: Ambil nama bahan & kode warna dari POST ───────────
+// Return: [nama_bahan|null, kode_warna_json|null]
+function parseBahanFromPost(): array {
+    $namaBahan = trim($_POST['nama_bahan'] ?? '');
+    $namaBahan = $namaBahan !== '' ? mb_substr($namaBahan, 0, 150) : null;
+
+    $raw    = $_POST['kode_warna'] ?? [];
+    $warna  = [];
+    foreach ((array)$raw as $w) {
+        $w = trim((string)$w);
+        if ($w !== '') $warna[] = mb_substr($w, 0, 60);
+    }
+    $warnaJson = $warna ? json_encode(array_values($warna), JSON_UNESCAPED_UNICODE) : null;
+    return [$namaBahan, $warnaJson];
 }
-halamanGalat(400, 'Aksi tidak dikenal.');
+
+switch ($action) {
+
+    // ── CREATE ────────────────────────────────────────────────
+    case 'create':
+        $kode            = trim($_POST['kode_order']     ?? '');
+        $customerId      = sanitizeInt($_POST['customer_id'] ?? 0);
+        $resellerId      = sanitizeInt($_POST['reseller_id'] ?? 0) ?: null; // Reseller optional
+        $hargaReseller   = sanitizeFloat($_POST['harga_reseller'] ?? 0) ?: null; // Optional
+        $namaProduk      = trim($_POST['nama_produk']    ?? '');
+        $deskripsi       = trim($_POST['deskripsi']      ?? '');
+        $qty             = max(1, sanitizeInt($_POST['qty'] ?? 1));
+        $hargaJual       = sanitizeFloat($_POST['harga_jual'] ?? 0);
+        $hpp             = sanitizeFloat($_POST['hpp']        ?? 0);
+        $dp              = sanitizeFloat($_POST['dp']         ?? 0);
+        $tglMasuk        = $_POST['tgl_masuk']      ?? date('Y-m-d');
+        $tglDeadline     = $_POST['tgl_deadline']   ?? '';
+        $status          = $_POST['status']         ?? 'pending';
+        $paymentStatus   = $_POST['payment_status'] ?? 'dp';
+        $catatan         = trim($_POST['catatan']   ?? '');
+
+        $sizeListJson = $_POST['size_list'] ?? '[]';
+        $sizeList     = json_decode($sizeListJson, true) ?? [];
+        [$namaBahan, $kodeWarnaJson] = parseBahanFromPost();
+
+        // Validasi: customer_id selalu wajib
+        if (!$customerId || !$namaProduk || !$tglDeadline) {
+            redirect(BASE_URL . '/pages/orders/create.php', 'error', 'Pelanggan, nama produk, dan deadline wajib diisi.');
+        }
+
+        // Validasi: jika reseller dipilih, harga_reseller wajib diisi
+        if ($resellerId && !$hargaReseller) {
+            redirect(BASE_URL . '/pages/orders/create.php', 'error', 'Harga reseller wajib diisi jika order dari reseller.');
+        }
+
+        // Hitung total surcharge
+        $totalSurcharge = 0;
+        foreach ($sizeList as $s) {
+            $totalSurcharge += ((int)($s['qty'] ?? 0)) * ((int)($s['surcharge'] ?? 0));
+        }
+
+        $totalHargaBase  = $hargaJual * $qty;
+        $totalHargaFinal = $totalHargaBase + $totalSurcharge;
+        $totalHpp        = $hpp * $qty;
+        $sisaBayar       = $totalHargaFinal - $dp;
+
+        // Tentukan payment_status final
+        $paymentStatus = ($sisaBayar <= 0) ? 'lunas' : $paymentStatus;
+
+        // Validasi & Generate kode order unik
+        $cekStmt  = $pdo->prepare("SELECT id FROM orders WHERE kode_order = ? LIMIT 1");
+        $maxRetry = 50;
+        $attempt  = 0;
+        while ($attempt < $maxRetry) {
+            $cekStmt->execute([$kode]);
+            if (!$cekStmt->fetch()) break;
+            $kode = generateKodeOrder($pdo);
+            $attempt++;
+        }
+        if ($attempt >= $maxRetry) {
+            redirect(BASE_URL . '/pages/orders/create.php', 'error', 'Gagal generate kode order unik. Hubungi admin.');
+        }
+
+        // Proses upload design files
+        $designFilesJson = uploadDesignFiles($kode, 'design_files');
+
+        try {
+            $stmt = $pdo->prepare("
+                INSERT INTO orders
+                    (kode_order, customer_id, reseller_id, harga_reseller, nama_produk, deskripsi, qty,
+                     harga_jual, hpp, dp, tgl_masuk, tgl_deadline, status, payment_status, catatan,
+                     size_list, total_surcharge, design_files, nama_bahan, kode_warna, user_id)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ");
+            $stmt->execute([
+                $kode, $customerId, $resellerId, $hargaReseller, $namaProduk, $deskripsi, $qty,
+                $hargaJual, $hpp, $dp, $tglMasuk, $tglDeadline, $status, $paymentStatus, $catatan,
+                $sizeListJson, $totalSurcharge, $designFilesJson, $namaBahan, $kodeWarnaJson, $user['id']
+            ]);
+            $newId = (int)$pdo->lastInsertId();
+
+            // AUTO KAS: jika langsung lunas saat CREATE
+            if ($paymentStatus === 'lunas') {
+                $profit = $totalHargaFinal - $totalHpp;
+                insertKasProfit($pdo, $newId, $kode, $profit, (int)$user['id']);
+            }
+
+            redirect(BASE_URL . '/pages/orders/detail.php?id=' . $newId, 'success', "Order $kode berhasil disimpan!");
+        } catch (PDOException $e) {
+            // Kalau INSERT gagal, hapus file yang sudah terlanjur diupload
+            deleteDesignFiles($designFilesJson);
+
+            if (strpos($e->getMessage(), 'Duplicate') !== false) {
+                redirect(BASE_URL . '/pages/orders/create.php', 'error', 'Kode order sudah ada. Silakan coba lagi.');
+            }
+            throw $e;
+        }
+
+    // ── UPDATE ────────────────────────────────────────────────
+    case 'update':
+        $id              = sanitizeInt($_POST['id'] ?? 0);
+        $resellerId      = sanitizeInt($_POST['reseller_id'] ?? 0) ?: null; // Optional
+        $hargaReseller   = sanitizeFloat($_POST['harga_reseller'] ?? 0) ?: null; // Optional
+        $namaProduk      = trim($_POST['nama_produk']    ?? '');
+        $deskripsi       = trim($_POST['deskripsi']      ?? '');
+        $qty             = max(1, sanitizeInt($_POST['qty'] ?? 1));
+        $hargaJual       = sanitizeFloat($_POST['harga_jual'] ?? 0);
+        $hpp             = sanitizeFloat($_POST['hpp']        ?? 0);
+        $dp              = sanitizeFloat($_POST['dp']         ?? 0);
+        $tglMasuk        = $_POST['tgl_masuk']      ?? date('Y-m-d');
+        $tglDeadline     = $_POST['tgl_deadline']   ?? '';
+        $tglSelesai      = $_POST['tgl_selesai']    ?? null;
+        $newStatus       = $_POST['status']         ?? 'pending';
+        $paymentStatus   = $_POST['payment_status'] ?? 'dp';
+        $catatan         = trim($_POST['catatan']   ?? '');
+        $sizeListJson    = $_POST['size_list']      ?? '[]';
+        $sizeList        = json_decode($sizeListJson, true) ?? [];
+        [$namaBahan, $kodeWarnaJson] = parseBahanFromPost();
+
+        if (!$id || !$namaProduk || !$tglDeadline) {
+            redirect(BASE_URL . '/pages/orders/index.php', 'error', 'Data tidak lengkap.');
+        }
+
+        // Validasi: jika reseller dipilih, harga_reseller wajib diisi
+        if ($resellerId && !$hargaReseller) {
+            redirect(BASE_URL . '/pages/orders/index.php', 'error', 'Harga reseller wajib diisi jika order dari reseller.');
+        }
+
+        // Ambil data lama
+        $stmtOld = $pdo->prepare("SELECT * FROM orders WHERE id = ?");
+        $stmtOld->execute([$id]);
+        $oldData = $stmtOld->fetch();
+        if (!$oldData) redirect(BASE_URL . '/pages/orders/index.php', 'error', 'Order tidak ditemukan.');
+
+        $oldPaymentStatus = $oldData['payment_status'] ?? 'dp';
+        $oldDesignFiles   = $oldData['design_files']   ?? null;
+        $kodeOrder        = $oldData['kode_order'];
+
+        // Hitung surcharge dari size_list baru
+        $totalSurcharge = 0;
+        foreach ($sizeList as $s) {
+            $totalSurcharge += ((int)($s['qty'] ?? 0)) * ((int)($s['surcharge'] ?? 0));
+        }
+
+        $totalHargaFinal = ($hargaJual * $qty) + $totalSurcharge;
+        $totalHpp        = $hpp * $qty;
+        $profit          = $totalHargaFinal - $totalHpp;
+        $sisaBayar       = $totalHargaFinal - $dp;
+
+        // Tentukan payment_status final
+        if (!in_array($paymentStatus, ['dp', 'lunas'])) $paymentStatus = 'dp';
+        if ($sisaBayar <= 0) $paymentStatus = 'lunas';
+
+        // Handle design files:
+        // - Jika ada file baru diupload → hapus lama, simpan baru
+        // - Jika tidak ada file baru → pertahankan yang lama
+        $designFilesJson = $oldDesignFiles; // default: pertahankan lama
+        $hasNewFiles = !empty($_FILES['design_files']['name'][0])
+                       && $_FILES['design_files']['error'][0] !== UPLOAD_ERR_NO_FILE;
+
+        if ($hasNewFiles) {
+            // Hapus file lama dulu
+            deleteDesignFiles($oldDesignFiles);
+            // Upload file baru
+            $designFilesJson = uploadDesignFiles($kodeOrder, 'design_files');
+        }
+
+        try {
+            $stmt = $pdo->prepare("
+                UPDATE orders SET
+                    reseller_id     = ?,
+                    harga_reseller  = ?,
+                    nama_produk     = ?,
+                    deskripsi       = ?,
+                    qty             = ?,
+                    harga_jual      = ?,
+                    hpp             = ?,
+                    dp              = ?,
+                    tgl_masuk       = ?,
+                    tgl_deadline    = ?,
+                    tgl_selesai     = ?,
+                    status          = ?,
+                    payment_status  = ?,
+                    catatan         = ?,
+                    size_list       = ?,
+                    total_surcharge = ?,
+                    design_files    = ?,
+                    nama_bahan      = ?,
+                    kode_warna      = ?,
+                    updated_at      = NOW()
+                WHERE id = ?
+            ");
+            $stmt->execute([
+                $resellerId, $hargaReseller,
+                $namaProduk, $deskripsi, $qty,
+                $hargaJual, $hpp, $dp,
+                $tglMasuk, $tglDeadline, ($tglSelesai ?: null),
+                $newStatus, $paymentStatus, $catatan,
+                $sizeListJson, $totalSurcharge,
+                $designFilesJson,
+                $namaBahan, $kodeWarnaJson,
+                $id
+            ]);
+
+            // AUTO KAS: saat payment_status berubah → lunas
+            if ($paymentStatus === 'lunas' && $oldPaymentStatus !== 'lunas') {
+                insertKasProfit($pdo, $id, $kodeOrder, $profit, (int)$user['id']);
+            }
+
+            redirect(BASE_URL . '/pages/orders/detail.php?id=' . $id, 'success', 'Order berhasil diperbarui!');
+
+        } catch (PDOException $e) {
+            // Jika upload file baru tapi query gagal, kembalikan file lama
+            if ($hasNewFiles && $designFilesJson) {
+                deleteDesignFiles($designFilesJson);
+            }
+            redirect(BASE_URL . '/pages/orders/index.php', 'error', 'Error: ' . $e->getMessage());
+        }
+
+    // ── DELETE ────────────────────────────────────────────────
+    case 'delete':
+        $id = sanitizeInt($_POST['id'] ?? 0);
+        if (!$id) {
+            redirect(BASE_URL . '/pages/orders/index.php', 'error', 'ID order tidak valid.');
+        }
+        try {
+            // Ambil design_files sebelum dihapus agar file di disk ikut dibersihkan
+            $stmtFiles = $pdo->prepare("SELECT design_files FROM orders WHERE id = ?");
+            $stmtFiles->execute([$id]);
+            $row = $stmtFiles->fetch();
+
+            $stmt = $pdo->prepare("DELETE FROM orders WHERE id = ?");
+            $stmt->execute([$id]);
+
+            // Hapus file dari disk setelah row berhasil dihapus
+            if ($row) {
+                deleteDesignFiles($row['design_files']);
+            }
+
+            redirect(BASE_URL . '/pages/orders/index.php', 'success', 'Order berhasil dihapus.');
+        } catch (PDOException $e) {
+            redirect(BASE_URL . '/pages/orders/index.php', 'error', 'Error: ' . $e->getMessage());
+        }
+
+    default:
+        redirect(BASE_URL . '/pages/orders/index.php', 'error', 'Aksi tidak dikenali.');
+}
+?>

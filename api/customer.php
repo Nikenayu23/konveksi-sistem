@@ -1,40 +1,85 @@
 <?php
-wajibLogin('admin');
-wajibPost();
-$aksi = masukan($_POST, 'aksi');
-$id = (int) masukan($_POST, 'id');
+ini_set('display_errors', 1);
+ini_set('display_startup_errors', 1);
+error_reporting(E_ALL);
+// api/customer.php — Handler CRUD pelanggan
+require_once __DIR__ . '/../config/config.php';
+require_once __DIR__ . '/../config/database.php';
+requireLogin();
+requireAdmin();
+verifyCsrf();
 
-if ($aksi === 'simpan') {
-    $d = [masukan($_POST, 'nama'), masukan($_POST, 'telepon'), masukan($_POST, 'alamat')];
-    $form = 'pelanggan/form' . ($id ? "?id=$id" : '');
-    $e = [];
-    if ($d[0] === '') $e[] = 'Nama pelanggan wajib diisi.';
-    if (mb_strlen($d[0]) > 150) $e[] = 'Nama maksimal 150 karakter.';
-    if (!preg_match('/^[0-9+ ()-]{0,20}$/', $d[1])) $e[] = 'Nomor telepon hanya berisi angka, maksimal 20 karakter.';
-    if (mb_strlen($d[2]) > 255) $e[] = 'Alamat maksimal 255 karakter.';
-    if ($e) tolak($e, $form);
-    if ($id) {
-        if (!q('SELECT 1 FROM customers WHERE id = ?', [$id])->fetch()) halamanGalat(404, 'Pelanggan tidak ditemukan.');
-        q('UPDATE customers SET nama = ?, telepon = ?, alamat = ? WHERE id = ?', [...$d, $id]);
-    } else {
-        q('INSERT INTO customers (nama, telepon, alamat) VALUES (?, ?, ?)', $d);
-        $id = (int) db()->lastInsertId();
+$pdo    = getDB();
+$action = $_POST['action'] ?? '';
+
+switch ($action) {
+
+    // ── CREATE ──────────────────────────────────────────────
+    // ── CREATE ──────────────────────────────────────────────
+case 'create':
+    $nama   = trim($_POST['nama']   ?? '');
+    $telp   = trim($_POST['telp']   ?? '');
+    $alamat = trim($_POST['alamat'] ?? '');
+    $back   = trim($_POST['back']   ?? '');
+
+    if (!$nama) {
+        redirectWithMsg('error', 'Nama pelanggan wajib diisi.', BASE_URL . '/pages/customers/create.php');
     }
-    berhasil('Data pelanggan tersimpan.', "pelanggan/detail?id=$id", ['id' => $id]);
-}
-if ($aksi === 'hapus') {
-    $ke = "pelanggan/detail?id=$id";
-    // Semua status order diperiksa, termasuk yang sudah selesai (BUG-02).
-    $r = q("SELECT COUNT(*) semua, COALESCE(SUM(status <> 'selesai'), 0) aktif FROM orders WHERE customer_id = ?", [$id])->fetch();
-    if ($r['aktif'] > 0) tolak(['Pelanggan tidak dapat dihapus karena masih memiliki pesanan aktif.'], $ke);
-    if ($r['semua'] > 0) tolak(['Pelanggan tidak dapat dihapus karena memiliki riwayat pesanan.'], $ke);
-    try {
-        $n = q('DELETE FROM customers WHERE id = ?', [$id])->rowCount();
-    } catch (PDOException $x) {
-        if (($x->errorInfo[1] ?? 0) !== 1451) throw $x;
-        tolak(['Pelanggan tidak dapat dihapus karena memiliki riwayat pesanan.'], $ke);
+
+    $stmt = $pdo->prepare("
+        INSERT INTO customers (nama, telepon, alamat, created_at)
+        VALUES (?, ?, ?, NOW())
+    ");
+    $stmt->execute([$nama, $telp, $alamat]);
+    $newId = $pdo->lastInsertId();
+
+    if ($back === 'order') {
+        redirectWithMsg('success', "Pelanggan \"$nama\" berhasil ditambahkan.", BASE_URL . '/pages/orders/create.php');
     }
-    if (!$n) halamanGalat(404, 'Pelanggan tidak ditemukan.');
-    berhasil('Pelanggan dihapus.', 'pelanggan');
+
+    redirectWithMsg('success', "Pelanggan \"$nama\" berhasil ditambahkan.", BASE_URL . '/pages/customers/view.php?id=' . $newId);
+    break;
+
+// ── UPDATE ──────────────────────────────────────────────
+case 'update':
+    $id     = (int)($_POST['id'] ?? 0);
+    $nama   = trim($_POST['nama']   ?? '');
+    $telp   = trim($_POST['telp']   ?? '');
+    $alamat = trim($_POST['alamat'] ?? '');
+
+    if (!$id || !$nama) {
+        redirectWithMsg('error', 'Data tidak valid.', BASE_URL . '/pages/customers/index.php');
+    }
+
+    $stmt = $pdo->prepare("
+    UPDATE customers
+    SET nama=?, telepon=?, alamat=?
+    WHERE id=?
+    ");
+    $stmt->execute([$nama, $telp, $alamat, $id]);
+
+    redirectWithMsg('success', "Data pelanggan berhasil diperbarui.", BASE_URL . '/pages/customers/view.php?id=' . $id);
+    break;
+
+    // ── DELETE ──────────────────────────────────────────────
+    case 'delete':
+        $id = (int)($_POST['id'] ?? 0);
+
+        if (!$id) {
+            redirectWithMsg('error', 'ID tidak valid.', BASE_URL . '/pages/customers/index.php');
+        }
+
+        // Cek apakah ada order aktif
+        $cekOrder = $pdo->prepare("SELECT COUNT(*) FROM orders WHERE customer_id=? AND status IN ('pending','proses')");
+        $cekOrder->execute([$id]);
+        if ((int)$cekOrder->fetchColumn() > 0) {
+            redirectWithMsg('error', 'Pelanggan tidak bisa dihapus karena masih memiliki order aktif.', BASE_URL . '/pages/customers/index.php');
+        }
+
+        $pdo->prepare("DELETE FROM customers WHERE id=?")->execute([$id]);
+        redirectWithMsg('success', 'Pelanggan berhasil dihapus.', BASE_URL . '/pages/customers/index.php');
+        break;
+
+    default:
+        redirectWithMsg('error', 'Aksi tidak dikenali.', BASE_URL . '/pages/customers/index.php');
 }
-halamanGalat(400, 'Aksi tidak dikenal.');

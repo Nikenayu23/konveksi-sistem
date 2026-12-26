@@ -1,6 +1,7 @@
 <?php
-wajibPost();
-$_SESSION = [];
+// logout.php
+require_once __DIR__ . '/config/config.php';
+startSession();
 session_destroy();
-setcookie(session_name(), '', ['expires' => 1, 'path' => BASE . '/', 'httponly' => true, 'samesite' => 'Lax']);
-alihkan('login');
+header('Location: ' . BASE_URL . '/login');
+exit;
