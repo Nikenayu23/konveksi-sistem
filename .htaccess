@@ -1,0 +1,6 @@
+Options -Indexes
+RewriteEngine On
+RewriteRule ^router\.php$ - [L]
+RewriteRule ^assets/(style\.css|fonts/[a-z]+\.woff2)$ - [L]
+RewriteRule ^uploads/[a-f0-9]+\.(png|jpg|webp)$ - [L]
+RewriteRule ^ router.php [QSA,L]

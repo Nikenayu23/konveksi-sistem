@@ -1,0 +1,4 @@
+config/local.php
+logs/*.log
+uploads/*
+!uploads/.htaccess
