@@ -2,6 +2,14 @@
 // ============================================================
 //  config/config.php — Konfigurasi Global & Helper Functions
 // ============================================================
+require_once __DIR__ . '/database.php';   // juga memuat includes/awan.php (konstanta AWAN)
+
+// Di hosting pesan galat teknis tidak boleh tampil ke pengguna.
+if (AWAN) {
+    ini_set('display_errors', '0');
+    ini_set('display_startup_errors', '0');
+    ini_set('log_errors', '1');
+}
 
 // --- Informasi Toko ---
 define('TOKO_NAMA',    'Affortebel Konveksi');
@@ -10,7 +18,8 @@ define('TOKO_TELEPON', '08123456789');
 define('TOKO_EMAIL',   'info@affortebelkonveksi.com');
 
 // --- Pengaturan Sistem ---
-define('BASE_URL',   '/konveksi-sistem');   // sesuaikan jika subfolder berbeda
+// Di XAMPP aplikasi ada di subfolder /konveksi-sistem; di Vercel di akar domain.
+define('BASE_URL',   getenv('KONVEKSI_BASE_URL') !== false ? rtrim((string) getenv('KONVEKSI_BASE_URL'), '/') : (AWAN ? '' : '/konveksi-sistem'));
 define('TIMEZONE',   'Asia/Jakarta');
 define('APP_VERSION','2.0.0');
 
@@ -23,6 +32,11 @@ date_default_timezone_set(TIMEZONE);
 
 function startSession(): void {
     if (session_status() === PHP_SESSION_NONE) {
+        if (AWAN) {
+            $aman = !empty($_SERVER['HTTPS']) || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+            session_set_cookie_params(['path' => '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => $aman]);
+            session_set_save_handler(new SesiDatabase(), true);
+        }
         session_start();
     }
 }

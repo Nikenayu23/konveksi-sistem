@@ -52,11 +52,6 @@ function uploadDesignFiles(string $kodeOrder, string $fieldName = 'design_files'
         return null;
     }
 
-    $uploadDir = __DIR__ . '/../uploads/designs/';
-    if (!is_dir($uploadDir)) {
-        mkdir($uploadDir, 0755, true);
-    }
-
     $allowedMime = ['image/jpeg', 'image/png'];
     $allowedExt  = ['jpg', 'jpeg', 'png'];
     $maxSize     = 5 * 1024 * 1024; // 5 MB
@@ -91,7 +86,7 @@ function uploadDesignFiles(string $kodeOrder, string $fieldName = 'design_files'
         $safeKode = preg_replace('/[^A-Za-z0-9\-]/', '_', $kodeOrder);
         $newName  = $safeKode . '_' . ($i + 1) . '_' . uniqid() . '.' . $ext;
 
-        if (move_uploaded_file($tmpName, $uploadDir . $newName)) {
+        if (desainSimpan($tmpName, $newName)) {   // folder uploads/ (XAMPP) atau database (Vercel)
             $savedFiles[] = $newName;
         }
     }
@@ -105,12 +100,8 @@ function deleteDesignFiles(?string $designFilesJson): void {
     $files = json_decode($designFilesJson, true);
     if (!is_array($files)) return;
 
-    $uploadDir = __DIR__ . '/../uploads/designs/';
     foreach ($files as $filename) {
-        $path = $uploadDir . basename($filename); // basename() cegah path traversal
-        if (file_exists($path)) {
-            unlink($path);
-        }
+        desainHapus((string) $filename);   // basename() di dalamnya mencegah path traversal
     }
 }
 

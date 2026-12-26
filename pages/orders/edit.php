@@ -107,8 +107,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $oldPaymentStatus = $order['payment_status'] ?? 'dp';
         
         // ── Handle Design Files ────────────────────────────────
-        $uploadDir = __DIR__ . '/../../uploads/designs/';
-        if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
         
         // 1. Proses file yang akan dihapus
         $filesToDelete = isset($_POST['delete_design_files']) && !empty($_POST['delete_design_files']) 
@@ -116,10 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                        : [];
         
         foreach ($filesToDelete as $filename) {
-            $filepath = $uploadDir . basename($filename);
-            if (file_exists($filepath)) {
-                @unlink($filepath);
-            }
+            desainHapus($filename);   // folder uploads/ (XAMPP) atau database (Vercel)
         }
         
         // 2. Ambil file existing yang TIDAK dihapus
@@ -157,9 +152,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $ext         = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
                 $safeKode    = preg_replace('/[^A-Za-z0-9\-]/', '_', $kodeOrder);
                 $newFilename = $safeKode . '_' . time() . '_' . uniqid() . '.' . $ext;
-                $newPath     = $uploadDir . $newFilename;
                 
-                if (move_uploaded_file($tmpFile, $newPath)) {
+                if (desainSimpan($tmpFile, $newFilename)) {
                     $newFiles[] = $newFilename;
                 } else {
                     $errors[] = 'Gagal upload file: ' . basename($filename);
