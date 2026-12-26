@@ -7,6 +7,7 @@ $cfg = [
     'name' => getenv('KONVEKSI_DB_NAME') ?: 'konveksi_db',
     'user' => getenv('KONVEKSI_DB_USER') ?: 'root',
     'pass' => getenv('KONVEKSI_DB_PASS') ?: '',
+    'ssl' => getenv('KONVEKSI_DB_SSL') === '1',
 ];
 $lokal = __DIR__ . '/local.php';
 return is_file($lokal) && !getenv('KONVEKSI_DB_NAME') ? array_merge($cfg, require $lokal) : $cfg;

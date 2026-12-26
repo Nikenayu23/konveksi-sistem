@@ -1,5 +1,6 @@
 <?php
 if (pengguna()) alihkan('');
+if (AWAN) pastikanSkema();
 if (!q('SELECT COUNT(*) FROM users')->fetchColumn()) alihkan('pasang');
 $salah = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

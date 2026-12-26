@@ -36,7 +36,7 @@ function simpanDesain(array &$e): ?string
     if (!isset($jenis[$mime]) || !in_array($akhiran, ['png', 'jpg', 'jpeg', 'webp'], true) || !@getimagesize($f['tmp_name'])) { $e[] = 'Desain harus berupa gambar PNG, JPG, atau WebP.'; return null; }
     if ($e) return null;
     $nama = bin2hex(random_bytes(16)) . '.' . $jenis[$mime];
-    if (!move_uploaded_file($f['tmp_name'], __DIR__ . '/../uploads/' . $nama)) throw new RuntimeException('Folder uploads tidak dapat ditulisi');
+    if (!simpanBerkas($f['tmp_name'], $nama, $mime)) throw new RuntimeException('Gambar desain tidak dapat disimpan');
     return $nama;
 }
 
@@ -109,11 +109,11 @@ if ($aksi === 'simpan') {
             db()->rollBack();
             // Dua admin menyimpan bersamaan: kode sama, buat kode berikutnya.
             if (!$id && $coba < 5 && ($x->errorInfo[1] ?? 0) === 1062) { $d['kode_order'] = kodeBaru(); continue; }
-            if ($desain) @unlink(__DIR__ . '/../uploads/' . $desain);
+            if ($desain) hapusBerkas($desain);
             throw $x;
         }
     }
-    if ($desain && $id && $lama['desain']) @unlink(__DIR__ . '/../uploads/' . $lama['desain']);
+    if ($desain && $id && $lama['desain']) hapusBerkas($lama['desain']);
     $id = $id ?: $baru;
     berhasil('Pesanan tersimpan.', "pesanan/detail?id=$id", ['id' => $id]);
 }
@@ -131,7 +131,7 @@ if ($aksi === 'hapus') {
     if (!$o) halamanGalat(404, 'Pesanan tidak ditemukan.');
     if ($o['payment_status'] !== 'belum') tolak(['Pesanan yang sudah dibayar tidak dapat dihapus.'], "pesanan/detail?id=$id");
     q('DELETE FROM orders WHERE id = ?', [$id]);
-    if ($o['desain']) @unlink(__DIR__ . '/../uploads/' . $o['desain']);
+    if ($o['desain']) hapusBerkas($o['desain']);
     berhasil('Pesanan dihapus.', 'pesanan');
 }
 halamanGalat(400, 'Aksi tidak dikenal.');

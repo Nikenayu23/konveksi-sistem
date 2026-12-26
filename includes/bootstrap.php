@@ -3,11 +3,13 @@
 error_reporting(E_ALL);
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
-ini_set('error_log', __DIR__ . '/../logs/app.log');
 date_default_timezone_set('Asia/Jakarta');
 mb_internal_encoding('UTF-8');
 
 require __DIR__ . '/aturan.php';
+require __DIR__ . '/awan.php';
+// Di Vercel disk tidak bisa ditulisi; catatan galat masuk ke log Vercel (stderr).
+if (!AWAN) ini_set('error_log', __DIR__ . '/../logs/app.log');
 
 set_exception_handler(function (Throwable $e) {
     error_log((string) $e);
@@ -20,8 +22,10 @@ header('Referrer-Policy: same-origin');
 header("Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
 
 session_name('konveksi_sesi');
-session_set_cookie_params(['path' => BASE . '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => !empty($_SERVER['HTTPS'])]);
+$aman = !empty($_SERVER['HTTPS']) || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+session_set_cookie_params(['path' => BASE . '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => $aman]);
 ini_set('session.use_strict_mode', '1');
+if (AWAN) session_set_save_handler(new SesiDatabase(), true);
 session_start();
 
 function db(): PDO
@@ -29,11 +33,19 @@ function db(): PDO
     static $pdo;
     if (!$pdo) {
         $c = require __DIR__ . '/../config/database.php';
-        $pdo = new PDO("mysql:host={$c['host']};port={$c['port']};dbname={$c['name']};charset=utf8mb4", $c['user'], $c['pass'], [
+        $opsi = [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
-        ]);
+        ];
+        // Database online (TiDB Cloud, Aiven, dll.) mewajibkan koneksi TLS.
+        if ($c['ssl']) {
+            $ca = class_exists('Pdo\\Mysql') ? Pdo\Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA;
+            foreach (['/etc/pki/tls/certs/ca-bundle.crt', '/etc/ssl/certs/ca-certificates.crt', '/etc/ssl/cert.pem'] as $f) {
+                if (is_file($f)) { $opsi[$ca] = $f; break; }
+            }
+        }
+        $pdo = new PDO("mysql:host={$c['host']};port={$c['port']};dbname={$c['name']};charset=utf8mb4", $c['user'], $c['pass'], $opsi);
     }
     return $pdo;
 }

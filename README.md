@@ -34,6 +34,31 @@ Letakkan folder di htdocs, buka http://localhost/konveksi-sistem/
 Folder uploads/ dan logs/ harus dapat ditulisi oleh web server.
 Di XAMPP macOS: chmod 777 uploads logs
 
+## Hosting di Vercel
+
+Vercel tidak menjalankan PHP dan MySQL secara bawaan. Repositori ini sudah disiapkan
+dengan runtime komunitas `vercel-php@0.7.4` (PHP 8.3) lewat `vercel.json`, dan semua
+permintaan diarahkan ke `api/index.php`. Di Vercel, sesi login dan gambar desain
+disimpan di database karena disk Vercel hanya sementara.
+
+1. Buat database MySQL online, misalnya TiDB Cloud Serverless (gratis) atau Aiven MySQL.
+2. Di Vercel: **Project → Settings → Environment Variables**, isi:
+
+   | Nama | Isi |
+   |---|---|
+   | `KONVEKSI_DB_HOST` | host database, mis. `gateway01.ap-southeast-1.prod.aws.tidbcloud.com` |
+   | `KONVEKSI_DB_PORT` | `4000` (TiDB) atau port dari penyedia |
+   | `KONVEKSI_DB_NAME` | nama database, mis. `konveksi_db` (harus sudah dibuat) |
+   | `KONVEKSI_DB_USER` | pengguna database |
+   | `KONVEKSI_DB_PASS` | kata sandi database |
+   | `KONVEKSI_DB_SSL` | `1` |
+   | `KONVEKSI_KODE_PASANG` | kode rahasia buatan sendiri, minimal 8 karakter |
+
+3. **Settings → General → Node.js Version: 22.x**, lalu **Deployments → Redeploy**.
+4. Buka alamat web. Tabel dibuat otomatis pada kunjungan pertama, lalu halaman
+   **Buat akun pertama** muncul. Isi kode pasang dari langkah 2 untuk membuat akun admin
+   dan staff. Setelah akun ada, halaman itu tertutup.
+
 ## Pengujian
 php tests/uji.php    (41 test case, memakai basis data terpisah konveksi_uji)
 

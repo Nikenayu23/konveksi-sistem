@@ -1,12 +1,17 @@
 <?php
 // Pembuatan akun pertama. Hanya terbuka selama belum ada akun sama sekali,
-// dan hanya dari komputer yang menjalankan aplikasi.
+// dan hanya dari komputer yang menjalankan aplikasi. Di hosting (Vercel), pemasang
+// harus mengisi kode pasang yang sama dengan variabel lingkungan KONVEKSI_KODE_PASANG.
+if (AWAN) pastikanSkema();
 if (q('SELECT COUNT(*) FROM users')->fetchColumn()) halamanGalat(404, 'Halaman tidak ditemukan.');
-if (!in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)) halamanGalat(403, 'Akun pertama hanya dapat dibuat dari komputer yang menjalankan aplikasi.');
+$kodePasang = (string) getenv('KONVEKSI_KODE_PASANG');
+$lokal = in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true) && !AWAN;
+if (!$lokal && strlen($kodePasang) < 8) halamanGalat(403, 'Akun pertama hanya dapat dibuat dari komputer yang menjalankan aplikasi, atau dengan kode pasang (variabel KONVEKSI_KODE_PASANG, minimal 8 karakter).');
 $e = [];
 $akun = ['admin' => ['admin', 'Admin Konveksi'], 'staff' => ['staff', 'Staf Produksi']];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     wajibPost();
+    if (!$lokal && !hash_equals($kodePasang, is_string($_POST['kode_pasang'] ?? null) ? $_POST['kode_pasang'] : '')) $e[] = 'Kode pasang salah.';
     foreach ($akun as $r => &$a) {
         $a = [strtolower(masukan($_POST, "user_$r")), masukan($_POST, "nama_$r") ?: $a[1]];
         $s = is_string($_POST["sandi_$r"] ?? null) ? $_POST["sandi_$r"] : '';
@@ -31,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 kepala('Buat akun pertama'); ?>
 <div class="sempit"><form method="post" class="kartu" action="<?= url('pasang') ?>"><h1>Buat akun pertama</h1>
 <p class="redup">Aplikasi belum punya akun. Buat satu akun admin dan satu akun staff produksi.</p>
-<?= inputCsrf() ?><?php if ($e): ?><div class="pesan galat" role="alert"><?php foreach ($e as $p): ?><p><?= e($p) ?></p><?php endforeach ?></div><?php endif ?>
+<?= inputCsrf() ?><?php if (!$lokal): ?><label>Kode pasang (dari pengaturan Vercel)<input type="password" name="kode_pasang" required autocomplete="off"></label><?php endif ?><?php if ($e): ?><div class="pesan galat" role="alert"><?php foreach ($e as $p): ?><p><?= e($p) ?></p><?php endforeach ?></div><?php endif ?>
 <?php foreach (['admin' => 'Admin', 'staff' => 'Staff produksi'] as $r => $j): ?>
 <fieldset><legend><?= $j ?></legend>
 <label>Nama pengguna<input name="user_<?= $r ?>" required autocomplete="off" value="<?= e($akun[$r][0]) ?>"></label>
