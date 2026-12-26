@@ -48,7 +48,7 @@ disimpan di database karena disk Vercel hanya sementara.
    |---|---|
    | `KONVEKSI_DB_HOST` | host database, mis. `gateway01.ap-southeast-1.prod.aws.tidbcloud.com` |
    | `KONVEKSI_DB_PORT` | `4000` (TiDB) atau port dari penyedia |
-   | `KONVEKSI_DB_NAME` | nama database, mis. `konveksi_db` (harus sudah dibuat) |
+   | `KONVEKSI_DB_NAME` | nama database, mis. `konveksi_db` (dibuat otomatis bila belum ada) |
    | `KONVEKSI_DB_USER` | pengguna database |
    | `KONVEKSI_DB_PASS` | kata sandi database |
    | `KONVEKSI_DB_SSL` | `1` |
