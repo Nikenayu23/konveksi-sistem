@@ -1,6 +1,6 @@
 {
   "functions": {
-    "api/index.php": { "runtime": "vercel-php@0.7.4", "maxDuration": 10 }
+    "api/index.php": { "runtime": "vercel-php@0.7.4", "maxDuration": 60 }
   },
   "routes": [
     { "src": "/assets/images/([A-Za-z0-9_\\-]+\\.(png|jpe?g|ico))", "dest": "/assets/images/$1" },

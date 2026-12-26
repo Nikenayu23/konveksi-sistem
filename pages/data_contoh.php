@@ -21,12 +21,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $tgl = fn(string $rel) => date('Y-m-d', strtotime($rel));
     $pdo->beginTransaction();
     try {
-        $c = $pdo->prepare('INSERT INTO customers (nama, telepon, alamat) VALUES (?, ?, ?)');
-        $cust = [];
-        foreach ([['Klub Futsal Garuda Muda', '0800-1111-0001', 'Bekasi Utara'], ['Himpunan Mahasiswa Teknik Contoh', '0800-1111-0002', 'Cikarang'],
-                  ['OSIS SMA Nusantara Contoh', '0800-1111-0003', 'Tambun'], ['Komunitas Sepeda Pagi', '0800-1111-0004', 'Bekasi Timur']] as $r) {
-            $c->execute($r); $cust[] = (int) $pdo->lastInsertId();
-        }
+        $pdo->prepare('INSERT INTO customers (nama, telepon, alamat) VALUES (?, ?, ?), (?, ?, ?), (?, ?, ?), (?, ?, ?)')->execute([
+            'Klub Futsal Garuda Muda', '0800-1111-0001', 'Bekasi Utara', 'Himpunan Mahasiswa Teknik Contoh', '0800-1111-0002', 'Cikarang',
+            'OSIS SMA Nusantara Contoh', '0800-1111-0003', 'Tambun', 'Komunitas Sepeda Pagi', '0800-1111-0004', 'Bekasi Timur']);
+        $cust = array_map('intval', $pdo->query("SELECT id FROM customers WHERE telepon LIKE '0800-1111-000%' ORDER BY telepon")->fetchAll(PDO::FETCH_COLUMN));
         $pdo->prepare('INSERT INTO resellers (nama, telepon, pic_nama, catatan) VALUES (?, ?, ?, ?)')
             ->execute(['Reseller Contoh Sejahtera', '0800-2222-0001', 'Budi Contoh', 'Data fiktif']);
         $res = (int) $pdo->lastInsertId();
@@ -42,8 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ];
         $o = $pdo->prepare('INSERT INTO orders (kode_order, customer_id, reseller_id, harga_reseller, nama_produk, deskripsi, qty, harga_jual, hpp, tgl_masuk, tgl_deadline, tgl_selesai, status, payment_status, track_token, has_sablon, dp, user_id, size_list, total_surcharge, nama_bahan)
                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-        $p = $pdo->prepare('INSERT INTO order_produksi (order_id, tahap, status, updated_by, created_at) VALUES (?, ?, ?, ?, NOW())');
-        $k = $pdo->prepare("INSERT INTO kas (tipe, kategori, keterangan, jumlah, order_id, tgl, created_by) VALUES ('masuk', 'Profit Order', ?, ?, ?, ?, ?)");
+        $tahapRows = []; $kasRows = [];
         foreach ($daftar as $i => $d) {
             [$ci, $rid, $hr, $prod, $qty, $harga, $hpp, $dp, $masuk, $dl, $sel, $status, $bayar, $sablon, $ukuran, $bahan, $jmlSelesai] = $d;
             $kode = sprintf('ORD-%d-%03d', $th, $i + 1);
@@ -55,14 +52,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $tahap = ['potong', 'jahit', $sablon ? 'sablon' : 'bordir', 'finishing', 'qc', 'packing', 'pengiriman'];
             foreach ($tahap as $j => $t) {
                 $st = $j < $jmlSelesai ? 'selesai' : ($j === $jmlSelesai && $status === 'proses' ? 'proses' : 'belum');
-                $p->execute([$oid, $t, $st, $st === 'belum' ? null : $user['id']]);
+                array_push($tahapRows, $oid, $t, $st, $st === 'belum' ? null : $user['id']);
             }
             if ($bayar === 'lunas') {
-                $k->execute(['10% profit dari order ' . $kode, round(($harga - $hpp) * $qty * 0.10, 2), $oid, $sel ? $tgl($sel) : date('Y-m-d'), $user['id']]);
+                array_push($kasRows, 'masuk', 'Profit Order', '10% profit dari order ' . $kode, round(($harga - $hpp) * $qty * 0.10, 2), $oid, $sel ? $tgl($sel) : date('Y-m-d'), $user['id']);
             }
         }
-        $pdo->prepare("INSERT INTO kas (tipe, kategori, keterangan, jumlah, order_id, tgl, created_by) VALUES ('keluar', 'Operasional', 'Benang dan jarum (contoh)', 150000, NULL, ?, ?)")
-            ->execute([$tgl('-12 days'), $user['id']]);
+        array_push($kasRows, 'keluar', 'Operasional', 'Benang dan jarum (contoh)', 150000, null, $tgl('-12 days'), $user['id']);
+        // Satu perintah per tabel agar cepat di basis data daring (Vercel → TiDB).
+        $pdo->prepare('INSERT INTO order_produksi (order_id, tahap, status, updated_by, created_at) VALUES ' . implode(',', array_fill(0, count($tahapRows) / 4, '(?, ?, ?, ?, NOW())')))->execute($tahapRows);
+        $pdo->prepare('INSERT INTO kas (tipe, kategori, keterangan, jumlah, order_id, tgl, created_by) VALUES ' . implode(',', array_fill(0, count($kasRows) / 7, '(?, ?, ?, ?, ?, ?, ?)')))->execute($kasRows);
         $pdo->commit();
     } catch (Throwable $e) {
         $pdo->rollBack();
