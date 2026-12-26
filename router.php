@@ -98,6 +98,7 @@ $routes = [
 
     // --- Tools (internal) ---
     '/tools/init_produksi'  => 'tools/init_produksi.php',
+    '/tools/perbarui-skema' => 'tools/perbarui_skema.php',
 ];
 
 // ============================================================
