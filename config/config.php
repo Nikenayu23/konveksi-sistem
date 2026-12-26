@@ -37,7 +37,14 @@ function startSession(): void {
             session_set_cookie_params(['path' => '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => $aman]);
             session_set_save_handler(new SesiDatabase(), true);
         }
-        session_start();
+        // Nama cookie sendiri agar tidak bentrok dengan aplikasi lain di localhost.
+        session_name('AFFORTEBEL_SESI');
+        // Bila file sesi lama tidak dapat dibuka (mis. dibuat oleh program lain
+        // dengan akun berbeda), buat sesi baru alih-alih menampilkan peringatan.
+        if (!@session_start()) {
+            session_id(session_create_id());
+            @session_start();
+        }
     }
 }
 
