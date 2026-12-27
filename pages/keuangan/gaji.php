@@ -1,7 +1,4 @@
 <?php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
 // pages/keuangan/gaji.php — Manajemen Gaji
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/database.php';
@@ -543,14 +540,14 @@ ob_start();
                 <label class="block text-xs font-semibold text-gray-600 mb-1">
                     Nama Penerima <span id="lbl-pct1" class="text-blue-600">70%</span> <span class="text-red-500">*</span>
                 </label>
-                <input type="text" id="inp-nama70" placeholder="Contoh: Heri / Pemilik"
+                <input type="text" id="inp-nama70" placeholder="Nama penerima bagian besar"
                        class="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-600 mb-1">
                     Nama Penerima <span id="lbl-pct2" class="text-sky-600">30%</span> <span class="text-red-500">*</span>
                 </label>
-                <input type="text" id="inp-nama30" placeholder="Contoh: Rahmat / Karyawan"
+                <input type="text" id="inp-nama30" placeholder="Nama penerima bagian kecil"
                        class="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-sky-500">
             </div>
             <div class="flex items-center gap-2 pt-1">
@@ -586,12 +583,12 @@ ob_start();
         <div class="space-y-4">
             <div>
                 <label class="block text-xs font-semibold text-gray-600 mb-1">Nama Beban <span class="text-red-500">*</span></label>
-                <input type="text" id="inp-beban-nama" placeholder="Contoh: Ongkir, Bahan Tambahan..."
+                <input type="text" id="inp-beban-nama" placeholder="Ongkir, bahan tambahan, ..."
                        class="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-600 mb-1">Jumlah (Rp) <span class="text-red-500">*</span></label>
-                <input type="text" id="inp-beban-jumlah" placeholder="Contoh: 50000" oninput="formatRibuan(this)"
+                <input type="text" id="inp-beban-jumlah" placeholder="50.000" oninput="formatRibuan(this)"
                        class="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
             <div>

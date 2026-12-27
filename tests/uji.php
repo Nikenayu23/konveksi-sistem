@@ -18,8 +18,8 @@ $pdo = new PDO("mysql:host=$host;charset=utf8mb4", $user, $pass, [PDO::ATTR_ERRM
 $pdo->exec("DROP DATABASE IF EXISTS `$db`");
 $pdo->exec("CREATE DATABASE `$db` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
 $pdo->exec("USE `$db`");
-foreach (['konveksi_db.sql', 'data_contoh_akun', 'data_contoh.sql'] as $f) {
-    if ($f === 'data_contoh_akun') {
+foreach (['konveksi_db.sql', 'data_awal_akun', 'data_awal.sql'] as $f) {
+    if ($f === 'data_awal_akun') {
         $h = password_hash('Rahasia123', PASSWORD_DEFAULT);
         $pdo->prepare("INSERT INTO users (id, nama, username, password, role) VALUES (1,'Admin Uji','admin',?,'admin'),(2,'Staff Uji','staff1',?,'staff')")->execute([$h, $h]);
         continue;
@@ -170,6 +170,79 @@ tc('TC-07-01', 'Pelacakan dengan token valid', $r['kode'] === 200 && str_contain
 tc('TC-07-02', 'Pelacakan dengan token salah', $tamu->minta('/track?token=salah')['kode'] === 404);
 tc('TC-07-03', 'Halaman pelacakan tidak menampilkan HPP', !preg_match('/\bHPP\b|105\.000/', $r['isi']));
 tc('TC-07-04', 'Halaman yang tidak ada', $tamu->minta('/tidak-ada')['kode'] === 404);
+
+// --- TC-08: CRUD lengkap setiap modul ---
+$j = fn(array $r) => json_decode($r['isi'], true) ?: [];
+// Pelanggan
+$A->minta('/api/customer', ['csrf_token' => $t, 'action' => 'create', 'nama' => 'Pelanggan CRUD', 'telp' => '0800-3333-0001', 'alamat' => 'Bekasi', 'catatan' => 'Langganan kaos']);
+$idC = (int) $satu("SELECT id FROM customers WHERE nama = 'Pelanggan CRUD'");
+tc('TC-08-01', 'Tambah pelanggan beserta catatan', $idC > 0 && $satu('SELECT catatan FROM customers WHERE id = ?', [$idC]) === 'Langganan kaos');
+$A->minta('/api/customer', ['csrf_token' => $t, 'action' => 'update', 'id' => $idC, 'nama' => 'Pelanggan CRUD Baru', 'telp' => '0800-3333-0002', 'alamat' => 'Cikarang', 'catatan' => 'Pindah alamat']);
+tc('TC-08-02', 'Ubah nama, telepon, alamat, dan catatan pelanggan', $satu('SELECT CONCAT(nama, "|", telepon, "|", alamat, "|", catatan) FROM customers WHERE id = ?', [$idC]) === 'Pelanggan CRUD Baru|0800-3333-0002|Cikarang|Pindah alamat');
+$r = $A->minta('/api/customer', ['csrf_token' => $t, 'action' => 'delete', 'id' => $idC]);
+tc('TC-08-03', 'Hapus pelanggan tanpa order', $r['kode'] === 302 && (int) $satu('SELECT COUNT(*) FROM customers WHERE id = ?', [$idC]) === 0);
+$idSelesai = (int) $satu("SELECT customer_id FROM orders WHERE status = 'selesai' AND customer_id NOT IN (SELECT customer_id FROM orders WHERE status IN ('pending','proses')) LIMIT 1");
+$r = $A->minta('/api/customer', ['csrf_token' => $t, 'action' => 'delete', 'id' => $idSelesai]);
+tc('TC-08-04', 'Hapus pelanggan yang hanya punya order selesai ditolak dengan pesan (bukan galat 500)', $idSelesai > 0 && $r['kode'] === 302 && (int) $satu('SELECT COUNT(*) FROM customers WHERE id = ?', [$idSelesai]) === 1, "pelanggan id $idSelesai");
+// Reseller
+$A->minta('/api/reseller', ['csrf_token' => $t, 'action' => 'create', 'nama' => 'Reseller CRUD', 'telepon' => '0800-4444-0001', 'pic_nama' => 'Sari', 'catatan' => 'Wilayah Bekasi']);
+$idR = (int) $satu("SELECT id FROM resellers WHERE nama = 'Reseller CRUD'");
+tc('TC-08-05', 'Tambah reseller', $idR > 0);
+$A->minta('/api/reseller', ['csrf_token' => $t, 'action' => 'update', 'id' => $idR, 'nama' => 'Reseller CRUD Baru', 'telepon' => '0800-4444-0002', 'pic_nama' => 'Sari Dewi', 'catatan' => '']);
+tc('TC-08-06', 'Ubah reseller', $satu('SELECT CONCAT(nama, "|", pic_nama) FROM resellers WHERE id = ?', [$idR]) === 'Reseller CRUD Baru|Sari Dewi');
+$A->minta('/api/reseller', ['csrf_token' => $t, 'action' => 'delete', 'id' => $idR]);
+tc('TC-08-07', 'Hapus reseller tanpa order', (int) $satu('SELECT COUNT(*) FROM resellers WHERE id = ?', [$idR]) === 0);
+$r = $A->minta('/api/reseller', ['csrf_token' => $t, 'action' => 'delete', 'id' => 1]);
+tc('TC-08-08', 'Hapus reseller yang punya order ditolak', $r['kode'] === 302 && (int) $satu('SELECT COUNT(*) FROM resellers WHERE id = 1') === 1);
+// Order: ubah lewat formulir Edit Order
+$slU = '[{"qty":8,"size":"L","surcharge":0},{"qty":2,"size":"2XL","surcharge":10000}]';
+$kodeU = 'ORD-2099-950';
+$order(['kode_order' => $kodeU, 'size_list' => $slU]);
+$idU = (int) $satu('SELECT id FROM orders WHERE kode_order = ?', [$kodeU]);
+$form = fn(array $x) => $A->minta('/orders/edit?id=' . $idU, $x + ['csrf_token' => $t, 'nama_produk' => 'Kemeja Uji', 'deskripsi' => '', 'qty' => 10, 'harga_jual' => '100.000', 'hpp' => '70.000', 'dp' => '300.000',
+    'tgl_masuk' => date('Y-m-d'), 'tgl_deadline' => date('Y-m-d', strtotime('+20 days')), 'tgl_selesai' => '', 'status' => 'proses', 'payment_status' => 'dp', 'catatan' => '', 'size_list' => $slU, 'nama_bahan' => 'Katun']);
+$kasU = fn() => (float) $satu("SELECT COALESCE(SUM(jumlah), 0) FROM kas WHERE order_id = ? AND kategori = 'Profit Order'", [$idU]);
+$r = $form(['qty' => 10, 'catatan' => 'Ubah status']);
+tc('TC-08-09', 'Ubah order lewat formulir Edit Order', str_contains($r['ke'], '/orders/detail') && $satu('SELECT CONCAT(status, "|", catatan) FROM orders WHERE id = ?', [$idU]) === 'proses|Ubah status');
+$form(['payment_status' => 'lunas']);
+tc('TC-08-10', 'Pelunasan: DP menjadi total termasuk surcharge, kas = 10% profit', $satu('SELECT CONCAT(payment_status, "|", dp) FROM orders WHERE id = ?', [$idU]) === 'lunas|1020000' && abs($kasU() - 30000) < 1, 'total Rp1.020.000, kas Rp30.000');
+$form(['payment_status' => 'lunas', 'harga_jual' => '110.000']);
+tc('TC-08-11', 'Harga order lunas diubah, kas otomatis ikut diperbarui', abs($kasU() - 40000) < 1 && (int) $satu("SELECT COUNT(*) FROM kas WHERE order_id = ? AND kategori = 'Profit Order'", [$idU]) === 1, 'kas Rp40.000, tidak ganda');
+$form(['payment_status' => 'dp', 'dp' => '500.000']);
+tc('TC-08-12', 'Status bayar dikembalikan ke DP, kas otomatis dihapus', $satu('SELECT payment_status FROM orders WHERE id = ?', [$idU]) === 'dp' && $kasU() == 0);
+$form(['status' => 'selesai']);
+tc('TC-08-13', 'Order diubah selesai mendapat tanggal selesai otomatis', $satu('SELECT tgl_selesai FROM orders WHERE id = ?', [$idU]) === date('Y-m-d'));
+$form(['payment_status' => 'lunas']);
+$A->minta('/api/order', ['csrf_token' => $t, 'action' => 'delete', 'id' => $idU]);
+tc('TC-08-14', 'Hapus order lunas beserta kas otomatisnya', (int) $satu('SELECT COUNT(*) FROM orders WHERE id = ?', [$idU]) === 0 && (int) $satu("SELECT COUNT(*) FROM kas WHERE kategori = 'Profit Order' AND keterangan LIKE ?", ["%$kodeU"]) === 0);
+// Kas manual
+$r = $j($A->minta('/api/kas', ['csrf_token' => $t, 'action' => 'simpan', 'tipe' => 'masuk', 'kategori' => 'Modal Usaha', 'jumlah' => '2.500.000', 'tgl' => date('Y-m-d'), 'keterangan' => 'Setoran awal']));
+$idK = (int) $satu("SELECT id FROM kas WHERE kategori = 'Modal Usaha' ORDER BY id DESC LIMIT 1");
+tc('TC-08-15', 'Tambah kas masuk manual', ($r['ok'] ?? false) && (float) $satu('SELECT jumlah FROM kas WHERE id = ?', [$idK]) == 2500000);
+$r = $j($A->minta('/api/kas', ['csrf_token' => $t, 'action' => 'simpan', 'kas_id' => $idK, 'tipe' => 'keluar', 'kategori' => 'Bahan Baku', 'jumlah' => '750000', 'tgl' => date('Y-m-d'), 'keterangan' => 'Kain']));
+tc('TC-08-16', 'Ubah transaksi kas manual', ($r['ok'] ?? false) && $satu('SELECT CONCAT(tipe, "|", kategori, "|", jumlah) FROM kas WHERE id = ?', [$idK]) === 'keluar|Bahan Baku|750000.00');
+$idAuto = (int) $satu("SELECT id FROM kas WHERE kategori = 'Profit Order' LIMIT 1");
+$r1 = $j($A->minta('/api/kas', ['csrf_token' => $t, 'action' => 'simpan', 'kas_id' => $idAuto, 'tipe' => 'masuk', 'kategori' => 'X', 'jumlah' => '1', 'tgl' => date('Y-m-d')]));
+$r2 = $j($A->minta('/api/kas', ['csrf_token' => $t, 'action' => 'hapus', 'kas_id' => $idAuto]));
+tc('TC-08-17', 'Kas otomatis dari order tidak bisa diubah atau dihapus manual', !($r1['ok'] ?? true) && !($r2['ok'] ?? true) && (int) $satu('SELECT COUNT(*) FROM kas WHERE id = ?', [$idAuto]) === 1);
+$r = $j($A->minta('/api/kas', ['csrf_token' => $t, 'action' => 'hapus', 'kas_id' => $idK]));
+tc('TC-08-18', 'Hapus transaksi kas manual', ($r['ok'] ?? false) && (int) $satu('SELECT COUNT(*) FROM kas WHERE id = ?', [$idK]) === 0);
+// Gaji per order
+$idLunas = (int) $satu("SELECT id FROM orders WHERE payment_status = 'lunas' ORDER BY id LIMIT 1");
+$r = $j($A->minta('/api/gaji', ['csrf_token' => $t, 'action' => 'simpan_gaji_order', 'order_id' => $idLunas, 'nama70' => 'Pemilik', 'nama30' => 'Karyawan', 'pembagian' => '70_30', 'mark_dibayar' => '0']));
+tc('TC-08-19', 'Simpan pembagian gaji order lunas', ($r['ok'] ?? false) && $satu('SELECT status FROM gaji_order WHERE order_id = ?', [$idLunas]) === 'draft');
+$r = $j($A->minta('/api/gaji', ['csrf_token' => $t, 'action' => 'tambah_beban_order', 'order_id' => $idLunas, 'nama_beban' => 'Ongkir', 'jumlah' => '50.000', 'keterangan' => '']));
+tc('TC-08-20', 'Tambah beban order (format 50.000) dan total beban diperbarui', ($r['ok'] ?? false) && (float) $satu('SELECT total_beban FROM gaji_order WHERE order_id = ?', [$idLunas]) == 50000);
+$idB = (int) $satu('SELECT b.id FROM gaji_order_beban b JOIN gaji_order g ON g.id = b.gaji_order_id WHERE g.order_id = ?', [$idLunas]);
+$r = $j($A->minta('/api/gaji', ['csrf_token' => $t, 'action' => 'hapus_beban_order', 'beban_id' => $idB, 'order_id' => $idLunas]));
+tc('TC-08-21', 'Hapus beban order', ($r['ok'] ?? false) && (float) $satu('SELECT total_beban FROM gaji_order WHERE order_id = ?', [$idLunas]) == 0);
+$r = $j($A->minta('/api/gaji', ['csrf_token' => $t, 'action' => 'simpan_gaji_order', 'order_id' => $idLunas, 'nama70' => 'Pemilik', 'nama30' => 'Karyawan', 'pembagian' => '50_50', 'mark_dibayar' => '1']));
+tc('TC-08-22', 'Ubah pembagian menjadi 50/50 dan tandai dibayar', ($r['ok'] ?? false) && $satu('SELECT CONCAT(pembagian, "|", status) FROM gaji_order WHERE order_id = ?', [$idLunas]) === '50_50|dibayar');
+// Produksi
+$S->minta('/api/produksi', ['csrf_token' => $tp, 'action' => 'update_tahap', 'order_id' => $id, 'tahap' => 'qc', 'status' => 'proses']);
+tc('TC-08-23', 'Tahap dibuka lagi, order selesai kembali berstatus proses', $satu('SELECT status FROM orders WHERE id = ?', [$id]) === 'proses');
+$r = $j($S->minta('/api/produksi', ['csrf_token' => $tp, 'action' => 'update_tahap', 'order_id' => $id, 'tahap' => 'sablon', 'status' => 'selesai']));
+tc('TC-08-24', 'Tahap yang tidak sesuai jenis produk ditolak', !($r['ok'] ?? true) && (int) $satu('SELECT COUNT(*) FROM order_produksi WHERE order_id = ?', [$id]) === 7, $r['msg'] ?? '');
 
 $total = $lulus + $gagal;
 echo "\n$lulus/$total test case lulus.\n";

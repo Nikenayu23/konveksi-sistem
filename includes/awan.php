@@ -24,6 +24,20 @@ function pastikanSkema(): void {
             if ($perintah !== '') $pdo->exec($perintah);
         }
     }
+    // Pembaruan satu kali untuk basis data versi sebelumnya (belum punya customers.catatan).
+    if (!$pdo->query("SHOW COLUMNS FROM customers LIKE 'catatan'")->fetchColumn()) {
+        $pdo->exec('ALTER TABLE customers ADD COLUMN catatan TEXT NULL AFTER alamat');
+        // Rapikan data awal fiktif versi lama (dikenali dari nomor telepon fiktif 0800-...).
+        $ubahNama = $pdo->prepare('UPDATE customers SET nama = ? WHERE telepon = ?');
+        foreach (['0800-1111-0002' => 'Himpunan Mahasiswa Teknik Mesin', '0800-1111-0003' => 'OSIS SMA Nusantara'] as $telp => $nama) {
+            $ubahNama->execute([$nama, $telp]);
+        }
+        $pdo->exec("UPDATE resellers SET nama = 'CV Sinar Sejahtera', pic_nama = 'Budi Santoso', catatan = 'Reseller wilayah Bekasi'
+                    WHERE telepon = '0800-2222-0001'");
+        $pdo->exec("UPDATE orders SET deskripsi = nama_produk WHERE deskripsi LIKE 'Data % fiktif'");
+        $pdo->exec("UPDATE orders SET catatan = NULL WHERE catatan LIKE 'Data % fiktif'");
+        $pdo->exec("UPDATE kas SET keterangan = 'Benang dan jarum' WHERE keterangan LIKE 'Benang dan jarum (%)'");
+    }
     $pdo->exec('CREATE TABLE IF NOT EXISTS sesi (
         id VARCHAR(128) NOT NULL PRIMARY KEY, data MEDIUMTEXT NOT NULL, diubah INT UNSIGNED NOT NULL, KEY ix_diubah (diubah)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');

@@ -59,10 +59,18 @@ try {
         }
 
         // Check order exists
-        $cekOrder = $pdo->prepare("SELECT id FROM orders WHERE id=?");
+        $cekOrder = $pdo->prepare("SELECT id, has_sablon, status FROM orders WHERE id=?");
         $cekOrder->execute([$orderId]);
-        if (!$cekOrder->fetch()) {
+        $dataOrder = $cekOrder->fetch();
+        if (!$dataOrder) {
             throw new Exception('Order tidak ditemukan');
+        }
+        if ($dataOrder['status'] === 'batal') {
+            throw new Exception('Order sudah dibatalkan');
+        }
+        // Tahap sablon hanya untuk kaos (has_sablon = 1), bordir untuk selainnya
+        if (($tahap === 'sablon' && !$dataOrder['has_sablon']) || ($tahap === 'bordir' && $dataOrder['has_sablon'])) {
+            throw new Exception('Tahap ' . $tahap . ' tidak berlaku untuk jenis produk order ini');
         }
 
         if (isAdmin()) {
@@ -122,18 +130,8 @@ try {
         }
 
         // Cek apakah semua tahap selesai → auto update status order
-        $stmtTotal = $pdo->prepare("SELECT COUNT(*) FROM order_produksi WHERE order_id=?");
-        $stmtTotal->execute([$orderId]);
-        $totalTahap = (int)$stmtTotal->fetchColumn();
-
-        $stmtSelesai = $pdo->prepare("SELECT COUNT(*) FROM order_produksi WHERE order_id=? AND status='selesai'");
-        $stmtSelesai->execute([$orderId]);
-        $totalSelesai = (int)$stmtSelesai->fetchColumn();
-
-        if ($totalTahap > 0 && $totalTahap === $totalSelesai) {
-            $pdo->prepare("UPDATE orders SET status='selesai', tgl_selesai=NOW() WHERE id=? AND status NOT IN ('lunas','batal')")
-                ->execute([$orderId]);
-        }
+        // Status order mengikuti tahap: semua selesai → selesai, ada yang berjalan → proses
+        sinkronStatusProduksi($pdo, $orderId);
 
         echo json_encode(['ok' => true, 'msg' => 'Tahap berhasil diperbarui']);
         exit;
@@ -176,14 +174,20 @@ try {
                 ->execute([$orderId]);
         }
 
+        sinkronStatusProduksi($pdo, $orderId);
         echo json_encode(['ok' => true, 'msg' => 'Jenis produk berhasil diubah']);
         exit;
     }
 
     throw new Exception('Action tidak dikenali');
 
-} catch (Exception $e) {
+} catch (PDOException $e) {
+    error_log('API produksi gagal: ' . $e->getMessage());
     http_response_code(500);
+    echo json_encode(['ok' => false, 'msg' => 'Terjadi kesalahan basis data. Coba lagi.']);
+    exit;
+} catch (Exception $e) {
+    http_response_code(422);
     echo json_encode(['ok' => false, 'msg' => $e->getMessage()]);
     exit;
 }

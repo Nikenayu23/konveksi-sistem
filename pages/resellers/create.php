@@ -216,7 +216,7 @@ textarea.form-control { resize: vertical; min-height: 96px; line-height: 1.55; }
           name="nama"
           class="form-control"
           value="<?= e($old['nama']) ?>"
-          placeholder="Contoh: Budi Santoso"
+          placeholder="Nama reseller atau usaha"
           required
           autofocus
           maxlength="150"
@@ -241,7 +241,7 @@ textarea.form-control { resize: vertical; min-height: 96px; line-height: 1.55; }
             name="telepon"
             class="form-control"
             value="<?= e($old['telepon']) ?>"
-            placeholder="Contoh: 08123456789"
+            placeholder="08xxxxxxxxxx"
             maxlength="20"
           >
         </div>
@@ -264,7 +264,7 @@ textarea.form-control { resize: vertical; min-height: 96px; line-height: 1.55; }
           name="pic_nama"
           class="form-control"
           value="<?= e($old['pic_nama']) ?>"
-          placeholder="Contoh: Heri Setiawan"
+          placeholder="Nama penanggung jawab"
           required
           maxlength="100"
         >
@@ -292,7 +292,7 @@ textarea.form-control { resize: vertical; min-height: 96px; line-height: 1.55; }
           name="catatan"
           class="form-control"
           rows="4"
-          placeholder="Contoh: Reseller aktif di wilayah Jabodetabek, biasanya pesan PDH..."
+          placeholder="Wilayah, jenis pesanan yang sering, dsb."
           maxlength="1000"
         ><?= e($old['catatan']) ?></textarea>
         <div class="form-hint">Informasi tambahan yang membantu tim mengenali reseller ini.</div>

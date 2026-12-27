@@ -4,12 +4,10 @@
 // ============================================================
 require_once __DIR__ . '/database.php';   // juga memuat includes/awan.php (konstanta AWAN)
 
-// Di hosting pesan galat teknis tidak boleh tampil ke pengguna.
-if (AWAN) {
-    ini_set('display_errors', '0');
-    ini_set('display_startup_errors', '0');
-    ini_set('log_errors', '1');
-}
+// Pesan galat teknis tidak ditampilkan ke pengguna; dicatat ke log PHP.
+ini_set('display_errors', '0');
+ini_set('display_startup_errors', '0');
+ini_set('log_errors', '1');
 
 // --- Informasi Toko ---
 define('TOKO_NAMA',    'Affortebel Konveksi');
@@ -328,4 +326,75 @@ function verifyCsrf(): void {
 
 function redirectWithMsg(string $type, string $msg, string $url): never {
     redirect($url, $type, $msg);
+}
+/**
+ * Ubah input uang ("1.500.000", "1500000", "Rp 1.500.000,00") menjadi angka.
+ */
+function angkaRupiah(mixed $val): float {
+    $s = trim((string) $val);
+    if ($s === '') return 0.0;
+    $s = explode(',', $s)[0];                 // buang desimal gaya Indonesia
+    return (float) preg_replace('/\D/', '', $s);
+}
+
+/** Tanggal Y-m-d yang sah, atau null. */
+function tanggalSah(?string $tgl): ?string {
+    $tgl = trim((string) $tgl);
+    $d = DateTime::createFromFormat('Y-m-d', $tgl);
+    return ($d && $d->format('Y-m-d') === $tgl) ? $tgl : null;
+}
+
+/**
+ * Samakan kas otomatis "Profit Order" (10% profit) dengan keadaan order:
+ * order lunas → kas ada dan nilainya mengikuti profit terbaru;
+ * order belum lunas atau profit ≤ 0 → kas otomatis dihapus.
+ */
+function sinkronKasProfit(PDO $pdo, int $orderId, ?int $userId = null): void {
+    $o = $pdo->prepare('SELECT kode_order, payment_status, profit FROM orders WHERE id = ?');
+    $o->execute([$orderId]);
+    $order = $o->fetch();
+    $k = $pdo->prepare("SELECT id FROM kas WHERE order_id = ? AND kategori = 'Profit Order' ORDER BY id");
+    $k->execute([$orderId]);
+    $ids = $k->fetchAll(PDO::FETCH_COLUMN);
+
+    $nilai = $order ? round((float) $order['profit'] * 0.10, 2) : 0;
+    if (!$order || $order['payment_status'] !== 'lunas' || $nilai <= 0) {
+        if ($ids) $pdo->prepare("DELETE FROM kas WHERE order_id = ? AND kategori = 'Profit Order'")->execute([$orderId]);
+        return;
+    }
+    if ($ids) {
+        $pdo->prepare('UPDATE kas SET jumlah = ?, keterangan = ? WHERE id = ?')
+            ->execute([$nilai, '10% profit dari order ' . $order['kode_order'], $ids[0]]);
+        if (count($ids) > 1) {   // bersihkan catatan ganda bila ada
+            $pdo->prepare("DELETE FROM kas WHERE order_id = ? AND kategori = 'Profit Order' AND id <> ?")->execute([$orderId, $ids[0]]);
+        }
+        return;
+    }
+    $pdo->prepare("INSERT INTO kas (tipe, kategori, keterangan, jumlah, order_id, tgl, created_by)
+                   VALUES ('masuk', 'Profit Order', ?, ?, ?, ?, ?)")
+        ->execute(['10% profit dari order ' . $order['kode_order'], $nilai, $orderId, date('Y-m-d'), $userId]);
+}
+
+/**
+ * Samakan status order dengan tahap produksi:
+ * semua tahap selesai → selesai; ada tahap berjalan/selesai → proses; belum ada → pending.
+ * Order batal tidak diubah.
+ */
+function sinkronStatusProduksi(PDO $pdo, int $orderId): void {
+    $s = $pdo->prepare("SELECT COUNT(*) AS total, SUM(status = 'selesai') AS selesai, SUM(status <> 'belum') AS jalan
+                        FROM order_produksi WHERE order_id = ?");
+    $s->execute([$orderId]);
+    $r = $s->fetch();
+    $total = (int) ($r['total'] ?? 0);
+    if ($total === 0) return;
+    if ((int) $r['selesai'] === $total) {
+        $pdo->prepare("UPDATE orders SET status = 'selesai', tgl_selesai = COALESCE(tgl_selesai, CURDATE())
+                       WHERE id = ? AND status NOT IN ('selesai', 'batal')")->execute([$orderId]);
+    } elseif ((int) $r['jalan'] > 0) {
+        $pdo->prepare("UPDATE orders SET status = 'proses', tgl_selesai = NULL
+                       WHERE id = ? AND status IN ('pending', 'selesai', 'lunas')")->execute([$orderId]);
+    } else {
+        $pdo->prepare("UPDATE orders SET status = 'pending', tgl_selesai = NULL
+                       WHERE id = ? AND status IN ('proses', 'selesai', 'lunas')")->execute([$orderId]);
+    }
 }

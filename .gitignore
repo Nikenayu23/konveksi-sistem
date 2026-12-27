@@ -6,7 +6,7 @@ logs/*
 *.log
 .env
 config/local.php
-# Dump basis data selain skema dan data contoh fiktif
+# Dump basis data selain skema dan data awal fiktif
 *.sql
 !database/konveksi_db.sql
-!database/data_contoh.sql
+!database/data_awal.sql

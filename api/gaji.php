@@ -30,8 +30,8 @@ if (!$csrfValid) {
 // ════════════════════════════════════════════════════════════
 if ($action === 'simpan_gaji_order') {
     $orderId     = (int)($_POST['order_id'] ?? 0);
-    $nama70      = trim($_POST['nama70']      ?? '');
-    $nama30      = trim($_POST['nama30']      ?? '');
+    $nama70      = mb_substr(trim($_POST['nama70'] ?? ''), 0, 100);
+    $nama30      = mb_substr(trim($_POST['nama30'] ?? ''), 0, 100);
     $markDibayar = ($_POST['mark_dibayar']   ?? '0') === '1';
     $pembagian   = in_array($_POST['pembagian'] ?? '', ['70_30', '50_50'])
                    ? $_POST['pembagian']
@@ -106,7 +106,7 @@ if ($action === 'simpan_gaji_order') {
 if ($action === 'tambah_beban_order') {
     $orderId    = (int)($_POST['order_id']    ?? 0);
     $namaBeban  = trim($_POST['nama_beban']   ?? '');
-    $jumlah     = (float)($_POST['jumlah']    ?? 0);
+    $jumlah     = angkaRupiah($_POST['jumlah'] ?? 0);
     $keterangan = trim($_POST['keterangan']   ?? '');
 
     if (!$orderId || !$namaBeban || $jumlah <= 0) {

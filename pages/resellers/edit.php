@@ -183,7 +183,7 @@ if ($flash): ?>
         <label for="nama">Nama Reseller <span class="req">*</span></label>
         <input type="text" id="nama" name="nama" class="form-control"
                value="<?=e($reseller['nama'])?>"
-               placeholder="Contoh: Budi Santoso" required autofocus
+               placeholder="Nama reseller atau usaha" required autofocus
                maxlength="150"
                oninput="updatePreview(this.value)">
       </div>
@@ -192,7 +192,7 @@ if ($flash): ?>
         <label for="telepon">Nomor HP / WhatsApp</label>
         <input type="text" id="telepon" name="telepon" class="form-control"
                value="<?=e($reseller['telepon'] ?? '')?>"
-               placeholder="Contoh: 08123456789"
+               placeholder="08xxxxxxxxxx"
                maxlength="20">
         <div class="form-hint">Opsional. Dipakai untuk link WhatsApp langsung.</div>
       </div>
@@ -201,7 +201,7 @@ if ($flash): ?>
         <label for="pic_nama">PIC (Penanggung Jawab) <span class="req">*</span></label>
         <input type="text" id="pic_nama" name="pic_nama" class="form-control"
                value="<?=e($reseller['pic_nama'] ?? '')?>"
-               placeholder="Contoh: Heri Setiawan" required
+               placeholder="Nama penanggung jawab" required
                maxlength="100">
         <div class="form-hint">Nama staff yang bertanggung jawab atas reseller ini.</div>
       </div>

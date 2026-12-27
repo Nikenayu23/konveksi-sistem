@@ -3,4 +3,4 @@ uploads
 tools
 .vscode
 .github
-database/data_contoh.sql
+database/data_awal.sql

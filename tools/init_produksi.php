@@ -1,7 +1,4 @@
 <?php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
 // tools/init_produksi.php
 // Jalankan SEKALI via CLI atau browser untuk seed tabel order_produksi
 // bagi order-order yang sudah ada sebelum fitur ini ditambahkan.

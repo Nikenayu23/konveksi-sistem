@@ -88,9 +88,9 @@ if ($isReseller && $hargaReseller) {
     // ── Kalkulasi invoice NORMAL ──────────────────────────────
     $hargaDasar       = (float)$order['harga_jual'];
     $totalDasar       = $hargaDasar * $qty;
-    $totalHarga       = (float)$order['total_harga'];
+    $totalHarga       = (float)$order['total_harga'] + (float)($order['total_surcharge'] ?? 0);
     $dp               = (float)$order['dp'];
-    $sisaBayar        = (float)$order['sisa_bayar'];
+    $sisaBayar        = max(0, $totalHarga - $dp);
     if ($sisaBayar <= 0) $isLunas = true; // tetap lunas bila sisa sudah 0
     $dpDisplay        = $isLunas ? 0 : $dp;
     $sisaBayarDisplay = $isLunas ? 0 : $sisaBayar;

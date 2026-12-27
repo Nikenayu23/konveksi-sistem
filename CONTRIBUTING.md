@@ -11,7 +11,7 @@
 ## Pesan commit
 Format: `jenis(ruang): ringkasan` dalam bahasa Indonesia, maksimal 72 karakter.
 Jenis: feat, fix, test, docs, style, refactor, chore.
-Contoh: `fix(order): tolak edit order tanpa token CSRF`
+Misalnya: `fix(order): tolak edit order tanpa token CSRF`
 
 ## Pull Request
 1. Tarik `main` terbaru dan selesaikan konflik di cabang sendiri.

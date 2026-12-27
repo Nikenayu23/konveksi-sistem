@@ -60,8 +60,7 @@ try {
     echo json_encode([
         'success' => false,
         'error' => 'Server error',
-        'message' => $e->getMessage(),
-        'trace' => defined('APP_DEBUG') && APP_DEBUG ? $e->getTraceAsString() : 'N/A'
     ]);
+    error_log('API kalender gagal: ' . $e->getMessage());
 }
 ?>

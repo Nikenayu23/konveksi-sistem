@@ -1,11 +1,12 @@
 -- Skema basis data Sistem Informasi Affortebel Konveksi (MySQL 8 / MariaDB 10.4+ / TiDB)
--- Hanya struktur tabel. Data contoh fiktif ada di data_contoh.sql.
+-- Hanya struktur tabel. Data awal fiktif ada di data_awal.sql.
 SET FOREIGN_KEY_CHECKS = 0;
 CREATE TABLE `customers` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
   `nama` varchar(150) NOT NULL,
   `telepon` varchar(20) DEFAULT NULL,
   `alamat` text DEFAULT NULL,
+  `catatan` text DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NULL DEFAULT NULL ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`)

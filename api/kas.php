@@ -39,15 +39,52 @@ if (!$userId) {
     exit;
 }
 
-// ── TAMBAH KAS KELUAR (manual) ───────────────────────────────
+// ── SIMPAN TRANSAKSI MANUAL (tambah atau ubah, masuk atau keluar) ──
+if ($action === 'simpan') {
+    try {
+        $kasId      = (int) ($_POST['kas_id'] ?? 0);
+        $tipe       = $_POST['tipe'] ?? 'keluar';
+        $kategori   = mb_substr(trim($_POST['kategori'] ?? ''), 0, 100);
+        $keterangan = trim($_POST['keterangan'] ?? '');
+        $jumlah     = angkaRupiah($_POST['jumlah'] ?? '0');
+        $tgl        = tanggalSah($_POST['tgl'] ?? '');
+
+        if (!in_array($tipe, ['masuk', 'keluar'], true)) { echo json_encode(['ok' => false, 'msg' => 'Jenis transaksi tidak valid']); exit; }
+        if ($kategori === '')                            { echo json_encode(['ok' => false, 'msg' => 'Kategori wajib diisi']); exit; }
+        if ($jumlah <= 0)                                { echo json_encode(['ok' => false, 'msg' => 'Jumlah harus lebih dari 0']); exit; }
+        if (!$tgl)                                       { echo json_encode(['ok' => false, 'msg' => 'Format tanggal tidak valid']); exit; }
+
+        if ($kasId) {
+            $cek = $pdo->prepare('SELECT order_id FROM kas WHERE id = ?');
+            $cek->execute([$kasId]);
+            $row = $cek->fetch();
+            if (!$row)            { echo json_encode(['ok' => false, 'msg' => 'Data tidak ditemukan']); exit; }
+            if ($row['order_id']) { echo json_encode(['ok' => false, 'msg' => 'Kas otomatis dari order tidak bisa diubah manual']); exit; }
+            $pdo->prepare('UPDATE kas SET tipe = ?, kategori = ?, keterangan = ?, jumlah = ?, tgl = ? WHERE id = ?')
+                ->execute([$tipe, $kategori, $keterangan ?: null, $jumlah, $tgl, $kasId]);
+            echo json_encode(['ok' => true, 'msg' => 'Transaksi berhasil diperbarui']);
+            exit;
+        }
+        $pdo->prepare('INSERT INTO kas (tipe, kategori, keterangan, jumlah, tgl, created_by) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$tipe, $kategori, $keterangan ?: null, $jumlah, $tgl, $userId]);
+        echo json_encode(['ok' => true, 'msg' => 'Transaksi berhasil dicatat']);
+        exit;
+    } catch (Exception $e) {
+        error_log('Simpan kas gagal: ' . $e->getMessage());
+        http_response_code(500);
+        echo json_encode(['ok' => false, 'msg' => 'Transaksi gagal disimpan. Coba lagi.']);
+        exit;
+    }
+}
+
+// ── TAMBAH KAS KELUAR (manual, kompatibel dengan versi lama) ─────
 if ($action === 'tambah_keluar') {
     try {
         $kategori   = trim($_POST['kategori']   ?? '');
         $keterangan = trim($_POST['keterangan'] ?? '');
         
         // FIX #3: Parse jumlah lebih robust
-        $jumlahStr = $_POST['jumlah'] ?? '0';
-        $jumlah    = (float)str_replace(['.', ','], '', $jumlahStr); // Hapus semua titik & koma
+        $jumlah    = angkaRupiah($_POST['jumlah'] ?? '0');
         
         $tgl        = $_POST['tgl'] ?? date('Y-m-d');
 
@@ -82,7 +119,8 @@ if ($action === 'tambah_keluar') {
     } catch (Exception $e) {
         // FIX #6: Catch exception & return error detail
         http_response_code(500);
-        echo json_encode(['ok' => false, 'msg' => 'Error: ' . $e->getMessage()]);
+        error_log('Kas gagal: ' . $e->getMessage());
+        echo json_encode(['ok' => false, 'msg' => 'Terjadi kesalahan. Coba lagi.']);
         exit;
     }
 }
@@ -106,8 +144,8 @@ if ($action === 'hapus') {
             exit;
         }
 
-        if ($row['tipe'] === 'masuk' && $row['order_id']) {
-            echo json_encode(['ok' => false, 'msg' => 'Kas masuk dari order tidak bisa dihapus manual']);
+        if ($row['order_id']) {
+            echo json_encode(['ok' => false, 'msg' => 'Kas otomatis dari order tidak bisa dihapus manual']);
             exit;
         }
 
@@ -121,7 +159,8 @@ if ($action === 'hapus') {
     } catch (Exception $e) {
         // FIX #6: Catch exception & return error detail
         http_response_code(500);
-        echo json_encode(['ok' => false, 'msg' => 'Error: ' . $e->getMessage()]);
+        error_log('Kas gagal: ' . $e->getMessage());
+        echo json_encode(['ok' => false, 'msg' => 'Terjadi kesalahan. Coba lagi.']);
         exit;
     }
 }

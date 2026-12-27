@@ -43,7 +43,7 @@ $routes = [
     '/login'                => 'login.php',
     '/logout'               => 'logout.php',
     '/pasang'               => 'pages/pasang.php',
-    '/data-contoh'          => 'pages/data_contoh.php',
+    '/data-awal'            => 'pages/data_awal.php',
 
     // --- Dashboard ---
     '/dashboard'            => 'pages/dashboard.php',

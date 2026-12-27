@@ -85,8 +85,8 @@ foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row)
 // ── Piutang ───────────────────────────────────────────
 [$wUnpaid, $pUnpaid] = buildWhere($dateFrom, $dateTo, '', $customer);
 $stmt = $pdo->prepare("
-    SELECT COUNT(*) as count, COALESCE(SUM(sisa_bayar),0) as total_sisa
-    FROM orders $wUnpaid AND status != 'batal' AND sisa_bayar > 0
+    SELECT COUNT(*) as count, COALESCE(SUM(total_harga + total_surcharge - dp),0) as total_sisa
+    FROM orders $wUnpaid AND status != 'batal' AND payment_status <> 'lunas' AND (total_harga + total_surcharge - dp) > 0
 ");
 $stmt->execute($pUnpaid);
 $unpaid      = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -125,7 +125,7 @@ $maxCustRev   = $maxCustRev ?: 1;
 $stmt = $pdo->prepare("
     SELECT o.id, o.kode_order, o.nama_produk, c.nama as customer_nama,
            o.qty, o.total_harga as revenue, o.profit,
-           o.sisa_bayar, o.status, o.tgl_deadline
+           IF(o.payment_status = 'lunas', 0, GREATEST(o.total_harga + o.total_surcharge - o.dp, 0)) AS sisa_bayar, o.status, o.tgl_deadline
     FROM orders o JOIN customers c ON o.customer_id = c.id
     $wTop ORDER BY o.profit DESC LIMIT 10
 ");

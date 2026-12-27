@@ -2,7 +2,7 @@
 Apa yang diubah dan mengapa.
 
 ## Kode WBS / tiket
-Contoh: 3.4 Modul pesanan, BUG-04
+Misalnya: 3.4 Modul pesanan, BUG-04
 
 ## Cara menguji
 1. Jalankan di XAMPP (http://localhost/konveksi-sistem)

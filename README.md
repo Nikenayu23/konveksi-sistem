@@ -15,8 +15,8 @@ Di hosting: Vercel (runtime `vercel-php`) dan TiDB Cloud (kompatibel MySQL).
 1. Salin folder `konveksi-sistem` ke `htdocs`, lalu nyalakan Apache dan MySQL di XAMPP.
 2. Buka http://localhost/konveksi-sistem — basis data `affortebel_konveksi` dan tabelnya
    dibuat otomatis, lalu halaman **Buat Akun Pertama** muncul (hanya dari komputer sendiri).
-3. Login sebagai admin. Untuk data latihan fiktif, buka http://localhost/konveksi-sistem/data-contoh
-   lalu klik **Isi Data Contoh**.
+3. Login sebagai admin. Untuk data latihan fiktif, buka http://localhost/konveksi-sistem/data-awal
+   lalu klik **Isi Data Awal**.
 
 Bila user MySQL bukan root tanpa kata sandi, atur variabel lingkungan `KONVEKSI_DB_USER` dan
 `KONVEKSI_DB_PASS`, atau ubah nilai bawaan di `config/database.php`. Untuk memakai basis data lain,
@@ -41,8 +41,9 @@ hanya sementara (`includes/awan.php`). Variabel lingkungan yang dipakai:
 Tabel dibuat otomatis pada kunjungan pertama, lalu halaman Buat Akun Pertama meminta kode pasang.
 
 ## Pengujian
-`php tests/uji.php` — 26 test case black-box lewat HTTP (login, hak akses, semua halaman,
-CSRF, pelanggan, order dan unggah desain, produksi, pelunasan dan kas, pelacakan).
+`php tests/uji.php` — 59 test case black-box lewat HTTP: login, hak akses, semua halaman,
+CSRF, serta tambah/lihat/ubah/hapus pelanggan, reseller, order (termasuk unggah desain dan
+pelunasan), tahap produksi, kas masuk/keluar, gaji per order, dan pelacakan.
 Memakai basis data terpisah `konveksi_uji`.
 
 ## Struktur
@@ -51,7 +52,7 @@ Memakai basis data terpisah `konveksi_uji`.
 - `includes/` — header, footer, dan dukungan hosting (`awan.php`)
 - `pages/` — halaman: dashboard, orders, produksi, customers, resellers, keuangan, reports, calendar, print, track
 - `api/` — proses simpan data; `api/index.php` khusus Vercel
-- `database/` — skema (`konveksi_db.sql`) dan data contoh fiktif
+- `database/` — skema (`konveksi_db.sql`) dan data awal fiktif
 - `tests/uji.php` — uji otomatis
 
 ## Keamanan data

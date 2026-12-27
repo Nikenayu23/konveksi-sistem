@@ -5,6 +5,7 @@ require_once __DIR__ . '/../config/database.php';
 
 requireLogin();
 requireAdmin();
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') redirect(BASE_URL . '/resellers');
 verifyCsrf();
 
 $pdo    = getDB();
@@ -14,9 +15,9 @@ switch ($action) {
 
     // ── CREATE ──────────────────────────────────────────────
     case 'create':
-        $nama      = trim($_POST['nama']      ?? '');
-        $telepon   = trim($_POST['telepon']   ?? '');
-        $pic_nama  = trim($_POST['pic_nama']  ?? '');
+        $nama      = mb_substr(trim($_POST['nama'] ?? ''), 0, 150);
+        $telepon   = mb_substr(trim($_POST['telepon'] ?? ''), 0, 20);
+        $pic_nama  = mb_substr(trim($_POST['pic_nama'] ?? ''), 0, 100);
         $catatan   = trim($_POST['catatan']   ?? '');
         $back      = trim($_POST['back']      ?? '');
 
@@ -45,9 +46,9 @@ switch ($action) {
     // ── UPDATE ──────────────────────────────────────────────
     case 'update':
         $id       = (int)($_POST['id']       ?? 0);
-        $nama     = trim($_POST['nama']      ?? '');
-        $telepon  = trim($_POST['telepon']   ?? '');
-        $pic_nama = trim($_POST['pic_nama']  ?? '');
+        $nama     = mb_substr(trim($_POST['nama'] ?? ''), 0, 150);
+        $telepon  = mb_substr(trim($_POST['telepon'] ?? ''), 0, 20);
+        $pic_nama = mb_substr(trim($_POST['pic_nama'] ?? ''), 0, 100);
         $catatan  = trim($_POST['catatan']   ?? '');
 
         if (!$id || !$nama) {
@@ -90,22 +91,18 @@ switch ($action) {
             redirectWithMsg('error', 'Reseller tidak ditemukan.', BASE_URL . '/resellers');
         }
 
-        // Cek apakah ada order aktif yang terhubung ke reseller ini
-        $cekOrder = $pdo->prepare("
-            SELECT COUNT(*) FROM orders
-            WHERE reseller_id = ? AND status IN ('pending', 'proses')
-        ");
+        // Reseller yang sudah punya order tidak dihapus: menghapusnya akan mengosongkan
+        // data reseller pada order lama (harga reseller jadi tidak bertuan).
+        $cekOrder = $pdo->prepare("SELECT COUNT(*) AS semua, SUM(status IN ('pending','proses')) AS aktif FROM orders WHERE reseller_id = ?");
         $cekOrder->execute([$id]);
-        if ((int)$cekOrder->fetchColumn() > 0) {
-            redirectWithMsg(
-                'error',
-                'Reseller tidak bisa dihapus karena masih memiliki order aktif (pending/proses).',
-                BASE_URL . '/resellers'
-            );
+        $jml = $cekOrder->fetch(PDO::FETCH_ASSOC);
+        if ((int) $jml['aktif'] > 0) {
+            redirectWithMsg('error', 'Reseller tidak bisa dihapus karena masih memiliki order aktif (pending/proses).', BASE_URL . '/resellers');
+        }
+        if ((int) $jml['semua'] > 0) {
+            redirectWithMsg('error', 'Reseller tidak bisa dihapus karena sudah memiliki riwayat order.', BASE_URL . '/resellers');
         }
 
-        // Lepas relasi order yang sudah selesai/batal (set NULL via FK ON DELETE SET NULL)
-        // lalu hapus reseller
         $pdo->prepare("DELETE FROM resellers WHERE id = ?")->execute([$id]);
 
         redirectWithMsg('success', "Reseller \"{$reseller['nama']}\" berhasil dihapus.", BASE_URL . '/resellers');

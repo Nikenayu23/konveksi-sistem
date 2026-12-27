@@ -1,7 +1,4 @@
 <?php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
 // pages/orders/edit.php — Edit Order
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/database.php';
@@ -100,9 +97,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($order['reseller_id'] && $harga_reseller <= 0) $errors[] = 'Harga reseller wajib diisi untuk order reseller.';
     if (!$tgl_masuk)      $errors[] = 'Tanggal masuk wajib diisi.';
     if (!$tgl_deadline)   $errors[] = 'Tanggal deadline wajib diisi.';
+    if ($tgl_masuk && !tanggalSah($tgl_masuk))       $errors[] = 'Format tanggal masuk tidak valid.';
+    if ($tgl_deadline && !tanggalSah($tgl_deadline)) $errors[] = 'Format tanggal deadline tidak valid.';
     if (!in_array($paymentStatus, ['dp', 'lunas'])) {
         $paymentStatus = 'dp';
     }
+    if (!in_array($status, ['pending', 'proses', 'selesai', 'batal'], true)) {
+        $status = $order['status'];
+    }
+    // Status bayar konsisten dengan nominal: lunas = dibayar penuh (termasuk surcharge)
+    if ($dp >= $total_harga_computed && $total_harga_computed > 0) $paymentStatus = 'lunas';
+    if ($paymentStatus === 'lunas') $dp = $total_harga_computed;
+    // Tanggal selesai hanya untuk order berstatus selesai
+    $tgl_selesai = tanggalSah($tgl_selesai);
+    if ($status === 'selesai' && !$tgl_selesai) $tgl_selesai = date('Y-m-d');
+    if ($status !== 'selesai') $tgl_selesai = null;
 
     if (empty($errors)) {
         $oldPaymentStatus = $order['payment_status'] ?? 'dp';
@@ -203,33 +212,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
               $id
           ]); 
 
-            // ── Auto kas masuk 10% profit saat payment_status → lunas ────
-            if ($paymentStatus === 'lunas' && $oldPaymentStatus !== 'lunas') {
-                $stmtOrder = $pdo->prepare("SELECT id, kode_order, profit FROM orders WHERE id = ?");
-                $stmtOrder->execute([$id]);
-                $dataOrder = $stmtOrder->fetch();
-
-                if ($dataOrder && (float)$dataOrder['profit'] > 0) {
-                    $kasProfit = round((float)$dataOrder['profit'] * 0.10, 2);
-
-                    $cekDuplikat = $pdo->prepare("SELECT id FROM kas WHERE order_id = ? AND kategori = 'Profit Order'");
-                    $cekDuplikat->execute([$id]);
-
-                    if (!$cekDuplikat->fetch()) {
-                        $user = currentUser();
-                        $pdo->prepare("
-                            INSERT INTO kas (tipe, kategori, keterangan, jumlah, order_id, tgl, created_by)
-                            VALUES ('masuk', 'Profit Order', ?, ?, ?, ?, ?)
-                        ")->execute([
-                            '10% profit dari order ' . $dataOrder['kode_order'],
-                            $kasProfit,
-                            $id,
-                            date('Y-m-d'),
-                            $user['id'],
-                        ]);
-                    }
-                }
-            }
+            // ── Kas otomatis 10% profit mengikuti status bayar dan profit terbaru ──
+            sinkronKasProfit($pdo, $id, (int) (currentUser()['id'] ?? 0) ?: null);
 
             redirect(BASE_URL . '/orders/detail?id=' . $id, 'success', 'Order berhasil diperbarui.');
         }

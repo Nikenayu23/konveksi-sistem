@@ -226,7 +226,7 @@ ob_start();
                     d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
             </svg>
             <textarea name="alamat" rows="3"
-                      placeholder="Jl. Contoh No. 1, Kota..."
+                      placeholder="Nama jalan, nomor, kota"
                       class="form-input input-with-icon resize-none"
                       style="padding-top:0.65rem"><?=e($c['alamat'] ?? '')?></textarea>
           </div>

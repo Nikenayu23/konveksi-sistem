@@ -97,6 +97,8 @@ $kategoriList = [
     'Perlengkapan Kantor',
     'Lain-lain',
 ];
+// ── Kategori kas masuk manual ───────────────────────────────
+$kategoriMasuk = ['Modal Usaha', 'Pemasukan Lain'];
 
 $namaBulanList = ['','Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 $csrfToken     = csrfToken();
@@ -367,12 +369,12 @@ ob_start();
         <a href="<?= BASE_URL ?>/keuangan/kas" class="px-4 py-2 text-sm text-gray-500 border border-gray-200 rounded-xl hover:bg-gray-50 transition">Reset</a>
     </form>
 
-    <button onclick="bukaModalKeluar()"
-            class="inline-flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition shadow-sm whitespace-nowrap">
+    <button onclick="bukaModalKas()"
+            class="inline-flex items-center gap-2 bg-blue-700 hover:bg-blue-800 text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition shadow-sm whitespace-nowrap">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
         </svg>
-        Catat Kas Keluar
+        Catat Transaksi
     </button>
 </div>
 
@@ -424,7 +426,13 @@ ob_start();
                     <?= $t['tipe'] === 'masuk' ? '+' : '-' ?><?= rupiah((float)$t['jumlah']) ?>
                 </td>
                 <td class="px-4 py-3 text-center">
-                    <?php if (!($t['tipe'] === 'masuk' && $t['order_id'])): ?>
+                    <?php if (!$t['order_id']): ?>
+                    <button onclick="editKas(this)" data-kas="<?= e(json_encode(['id' => (int) $t['id'], 'tipe' => $t['tipe'], 'kategori' => $t['kategori'], 'keterangan' => (string) $t['keterangan'], 'jumlah' => (int) $t['jumlah'], 'tgl' => $t['tgl']])) ?>"
+                            class="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition" title="Ubah">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                        </svg>
+                    </button>
                     <button onclick="hapusKas(<?= $t['id'] ?>)"
                             class="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition" title="Hapus">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -466,7 +474,8 @@ ob_start();
                 <p class="font-extrabold <?= $t['tipe'] === 'masuk' ? 'text-emerald-700' : 'text-red-600' ?>">
                     <?= $t['tipe'] === 'masuk' ? '+' : '-' ?><?= rupiah((float)$t['jumlah']) ?>
                 </p>
-                <?php if (!($t['tipe'] === 'masuk' && $t['order_id'])): ?>
+                <?php if (!$t['order_id']): ?>
+                <button onclick="editKas(this)" data-kas="<?= e(json_encode(['id' => (int) $t['id'], 'tipe' => $t['tipe'], 'kategori' => $t['kategori'], 'keterangan' => (string) $t['keterangan'], 'jumlah' => (int) $t['jumlah'], 'tgl' => $t['tgl']])) ?>" class="text-xs text-blue-500 mt-1 mr-2 hover:text-blue-700">Ubah</button>
                 <button onclick="hapusKas(<?= $t['id'] ?>)" class="text-xs text-red-400 mt-1 hover:text-red-600">Hapus</button>
                 <?php endif; ?>
             </div>
@@ -500,7 +509,7 @@ ob_start();
 <div id="modal-keluar">
     <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6">
         <div class="flex items-center justify-between mb-5">
-            <h3 class="font-bold text-gray-800 text-lg">Catat Kas Keluar</h3>
+            <h3 id="modal-kas-judul" class="font-bold text-gray-800 text-lg">Catat Transaksi Kas</h3>
             <button onclick="tutupModal()" class="text-gray-400 hover:text-gray-600 transition">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
@@ -509,6 +518,15 @@ ob_start();
         </div>
 
         <div class="space-y-4">
+            <input type="hidden" id="inp-kas-id" value="">
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 mb-1">Jenis <span class="text-red-500">*</span></label>
+                <select id="inp-tipe" onchange="aturKategoriTipe()"
+                        class="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+                    <option value="keluar">Kas keluar</option>
+                    <option value="masuk">Kas masuk</option>
+                </select>
+            </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-600 mb-1">Tanggal <span class="text-red-500">*</span></label>
                 <input type="date" id="inp-tgl" value="<?= date('Y-m-d') ?>"
@@ -520,7 +538,10 @@ ob_start();
                         class="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
                     <option value="">-- Pilih kategori --</option>
                     <?php foreach ($kategoriList as $kat): ?>
-                    <option value="<?= e($kat) ?>"><?= e($kat) ?></option>
+                    <option value="<?= e($kat) ?>" data-tipe="keluar"><?= e($kat) ?></option>
+                    <?php endforeach; ?>
+                    <?php foreach ($kategoriMasuk as $kat): ?>
+                    <option value="<?= e($kat) ?>" data-tipe="masuk" hidden><?= e($kat) ?></option>
                     <?php endforeach; ?>
                     <option value="__custom__">+ Ketik sendiri...</option>
                 </select>
@@ -530,7 +551,7 @@ ob_start();
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-600 mb-1">Jumlah (Rp) <span class="text-red-500">*</span></label>
-                <input type="text" id="inp-jumlah" placeholder="Contoh: 500000"
+                <input type="text" id="inp-jumlah" placeholder="500.000"
                        oninput="formatRibuan(this)"
                        class="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
@@ -546,8 +567,8 @@ ob_start();
                     class="flex-1 py-2.5 border border-gray-200 rounded-xl text-sm font-semibold text-gray-600 hover:bg-gray-50 transition">
                 Batal
             </button>
-            <button type="button" onclick="simpanKeluar()"
-                    class="flex-1 py-2.5 bg-red-600 text-white rounded-xl text-sm font-semibold hover:bg-red-700 transition">
+            <button type="button" onclick="simpanKas()"
+                    class="flex-1 py-2.5 bg-blue-700 text-white rounded-xl text-sm font-semibold hover:bg-blue-800 transition">
                 Simpan
             </button>
         </div>
@@ -764,8 +785,43 @@ function tutupNotif() {
 function notifOk(title, msg, icon)  { showNotif(icon || '✅', title, msg || '', false); }
 function notifErr(title, msg)       { showNotif('❌', title, msg || '', true); }
 
-// ── Modal Kas Keluar ──────────────────────────────────────
-function bukaModalKeluar() {
+// ── Modal Transaksi Kas (tambah / ubah) ───────────────────
+function aturKategoriTipe() {
+    var tipe = document.getElementById('inp-tipe').value;
+    var sel  = document.getElementById('inp-kategori');
+    Array.prototype.forEach.call(sel.options, function(o) {
+        var t = o.getAttribute('data-tipe');
+        if (t) o.hidden = (t !== tipe);
+    });
+    var pilih = sel.options[sel.selectedIndex];
+    if (pilih && pilih.hidden) sel.value = '';
+}
+
+function isiModalKas(d) {
+    document.getElementById('inp-kas-id').value     = d.id || '';
+    document.getElementById('inp-tipe').value       = d.tipe || 'keluar';
+    document.getElementById('inp-tgl').value        = d.tgl || new Date().toISOString().slice(0, 10);
+    document.getElementById('inp-jumlah').value     = d.jumlah ? Number(d.jumlah).toLocaleString('id-ID') : '';
+    document.getElementById('inp-keterangan').value = d.keterangan || '';
+    aturKategoriTipe();
+    var sel = document.getElementById('inp-kategori'), custom = document.getElementById('inp-kategori-custom');
+    var ada = Array.prototype.some.call(sel.options, function(o) { return o.value === d.kategori && !o.hidden; });
+    if (d.kategori && !ada) { sel.value = '__custom__'; custom.style.display = 'block'; custom.value = d.kategori; }
+    else { sel.value = d.kategori || ''; custom.style.display = 'none'; custom.value = ''; }
+    document.getElementById('modal-kas-judul').textContent = d.id ? 'Ubah Transaksi Kas' : 'Catat Transaksi Kas';
+}
+
+function bukaModalKas() {
+    isiModalKas({});
+    var m = document.getElementById('modal-keluar');
+    if (m) m.classList.add('modal-open');
+}
+function bukaModalKeluar() { bukaModalKas(); }
+
+function editKas(btn) {
+    var d = {};
+    try { d = JSON.parse(btn.getAttribute('data-kas')); } catch (e) { return; }
+    isiModalKas(d);
     var m = document.getElementById('modal-keluar');
     if (m) m.classList.add('modal-open');
 }
@@ -803,23 +859,27 @@ function formatRibuan(el) {
     el.value = raw ? parseInt(raw).toLocaleString('id-ID') : '';
 }
 
-// ── Simpan kas keluar ─────────────────────────────────────
-function simpanKeluar() {
+// ── Simpan transaksi kas (tambah / ubah) ──────────────────
+function simpanKas() {
     var kategoriEl = document.getElementById('inp-kategori');
     var kategori   = kategoriEl.value === '__custom__'
         ? document.getElementById('inp-kategori-custom').value.trim()
         : kategoriEl.value;
-    var jumlahRaw  = document.getElementById('inp-jumlah').value.replace(/\./g, '').replace(/,/g, '');
-    var jumlah     = parseFloat(jumlahRaw);
+    var jumlah     = parseInt(document.getElementById('inp-jumlah').value.replace(/\D/g, ''), 10) || 0;
     var tgl        = document.getElementById('inp-tgl').value;
     var keterangan = document.getElementById('inp-keterangan').value;
+    var kasId      = document.getElementById('inp-kas-id').value;
+    var tipe       = document.getElementById('inp-tipe').value;
 
-    if (!kategori)              { notifErr('Data tidak lengkap', 'Kategori wajib diisi.'); return; }
-    if (!jumlah || jumlah <= 0) { notifErr('Jumlah tidak valid', 'Jumlah harus lebih dari 0.'); return; }
+    if (!kategori)   { notifErr('Data tidak lengkap', 'Kategori wajib diisi.'); return; }
+    if (jumlah <= 0) { notifErr('Jumlah tidak valid', 'Jumlah harus lebih dari 0.'); return; }
+    if (!tgl)        { notifErr('Data tidak lengkap', 'Tanggal wajib diisi.'); return; }
 
     var fd = new FormData();
-    fd.append('action',     'tambah_keluar');
+    fd.append('action',     'simpan');
     fd.append('csrf_token', '<?= addslashes($csrfToken) ?>');
+    fd.append('kas_id',     kasId);
+    fd.append('tipe',       tipe);
     fd.append('kategori',   kategori);
     fd.append('jumlah',     jumlah);
     fd.append('tgl',        tgl);
@@ -828,9 +888,9 @@ function simpanKeluar() {
     fetch('<?= BASE_URL ?>/api/kas', { method: 'POST', body: fd })
         .then(function(r) { return r.json(); })
         .then(function(d) {
-            tutupModal();
             if (d.ok) {
-                notifOk('Kas Keluar Dicatat', 'Transaksi berhasil disimpan.', '💸');
+                tutupModal();
+                notifOk(kasId ? 'Transaksi Diperbarui' : 'Transaksi Dicatat', d.msg, kasId ? '✏️' : (tipe === 'masuk' ? '💰' : '💸'));
                 setTimeout(function() { silentRefresh(); }, 600);
             } else {
                 notifErr('Gagal menyimpan', d.msg);
@@ -838,6 +898,7 @@ function simpanKeluar() {
         })
         .catch(function() { notifErr('Terjadi kesalahan', 'Periksa koneksi dan coba lagi.'); });
 }
+function simpanKeluar() { simpanKas(); }
 
 // ── Modal Konfirmasi Hapus ────────────────────────────────
 var _hapusId = null;
