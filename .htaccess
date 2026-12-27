@@ -17,6 +17,11 @@ RewriteRule ^(.*)$ router.php [QSA,L]
 # ============================================================
 #  Protect sensitive files
 # ============================================================
+# Folder git, berkas GitHub, dan skrip uji tidak boleh dibuka dari web
+RedirectMatch 404 /\.(git|github)(/|$)
+RedirectMatch 404 /tests/
+# ------------------------------------------------------------
+# ============================================================
 <FilesMatch "\.(sql|log|env)$">
     Order Allow,Deny
     Deny from all
