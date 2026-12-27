@@ -15,6 +15,14 @@ if (BASE_URL !== '' && ($path === BASE_URL || strpos($path, BASE_URL . '/') === 
 }
 $path = '/' . trim($path, '/');                    // normalisasi
 
+// Aplikasi dipasang di akar domain (BASE_URL kosong): alamat lama /konveksi-sistem/... dialihkan
+if (BASE_URL === '' && ($path === '/konveksi-sistem' || strpos($path, '/konveksi-sistem/') === 0)) {
+    $baru = substr($path, strlen('/konveksi-sistem')) ?: '/';
+    $qs   = parse_url($requestUri, PHP_URL_QUERY);
+    header('Location: ' . $baru . ($qs ? '?' . $qs : ''), true, 301);
+    exit;
+}
+
 // File desain: di Vercel diambil dari database (wajib login);
 // di server bawaan PHP dilayani langsung dari folder uploads/designs.
 if (preg_match('~^/uploads/designs/([A-Za-z0-9_\-]+\.(?:jpe?g|png))$~i', $path, $m)) {
