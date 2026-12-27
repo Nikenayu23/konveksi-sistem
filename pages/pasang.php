@@ -84,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php endif ?>
     <?php if (!$lokal): ?>
       <div class="mb-3">
-        <label class="form-label fw-semibold" for="kode">Kode pasang (dari pengaturan Vercel)</label>
+        <label class="form-label fw-semibold" for="kode">Kode pasang (KONVEKSI_KODE_PASANG di pengaturan server)</label>
         <input class="form-control" type="password" id="kode" name="kode_pasang" required autocomplete="off">
       </div>
     <?php endif ?>
