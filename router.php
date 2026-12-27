@@ -86,6 +86,7 @@ $routes = [
 
     // --- Print ---
     '/print/invoice'        => 'pages/print/invoice.php',
+    '/print/laporan'        => 'pages/print/laporan.php',
 
     // --- API ---
     '/api/order'            => 'api/order.php',

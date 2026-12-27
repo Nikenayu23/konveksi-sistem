@@ -464,6 +464,12 @@ input:focus-visible, select:focus-visible, button:focus-visible {
            style="padding:10px 20px;background:#f3f4f6;color:#374151;font-size:0.85rem;font-weight:600;border-radius:10px;text-decoration:none;display:inline-flex;align-items:center;min-height:44px;">
           Reset
         </a>
+        <a href="<?=BASE_URL?>/print/laporan?<?=e(http_build_query(['date_from' => $dateFrom, 'date_to' => $dateTo, 'status' => $status, 'customer' => $customer ?: '', 'cetak' => 1]))?>"
+           target="_blank" rel="noopener"
+           style="margin-left:auto;padding:10px 20px;background:#1e3a8a;color:#fff;font-size:0.85rem;font-weight:600;border-radius:10px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;min-height:44px;">
+          <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4"/></svg>
+          Cetak Laporan
+        </a>
       </div>
 
     </form>

@@ -244,6 +244,14 @@ tc('TC-08-23', 'Tahap dibuka lagi, order selesai kembali berstatus proses', $sat
 $r = $j($S->minta('/api/produksi', ['csrf_token' => $tp, 'action' => 'update_tahap', 'order_id' => $id, 'tahap' => 'sablon', 'status' => 'selesai']));
 tc('TC-08-24', 'Tahap yang tidak sesuai jenis produk ditolak', !($r['ok'] ?? true) && (int) $satu('SELECT COUNT(*) FROM order_produksi WHERE order_id = ?', [$id]) === 7, $r['msg'] ?? '');
 
+// --- TC-09: Cetak laporan keuangan ---
+$r = $A->minta('/print/laporan?date_from=2026-01-01&date_to=2027-12-31');
+tc('TC-09-01', 'Halaman cetak laporan tampil tanpa galat dan memuat daftar order', $r['kode'] === 200 && $bersih($r) && str_contains($r['isi'], 'ORD-2026-002') && str_contains($r['isi'], 'window.print'));
+tc('TC-09-02', 'Halaman cetak laporan ditolak untuk staff', $S->minta('/print/laporan')['kode'] === 403);
+$r = $A->minta('/print/laporan?date_from=2026-01-01&date_to=2027-12-31&status=batal');
+tc('TC-09-03', 'Filter laporan cetak diterapkan', $r['kode'] === 200 && !str_contains($r['isi'], 'ORD-2026-002'), 'status batal: tidak ada order');
+tc('TC-09-04', 'Tombol Cetak Laporan ada di halaman Laporan Keuangan', str_contains($A->minta('/reports')['isi'], '/print/laporan?'));
+
 $total = $lulus + $gagal;
 echo "\n$lulus/$total test case lulus.\n";
 exit($gagal ? 1 : 0);
