@@ -46,6 +46,8 @@ function startSession(): void {
     }
 }
 
+const SKEMA_VERSI = 2;   // naikkan bila pastikanSkema() mendapat pembaruan baru
+
 function isLoggedIn(): bool {
     startSession();
     return isset($_SESSION['user_id']);
@@ -55,6 +57,11 @@ function requireLogin(): void {
     if (!isLoggedIn()) {
         header('Location: ' . BASE_URL . '/login');
         exit;
+    }
+    // Pembaruan basis data dijalankan sekali per sesi, juga bagi pengguna yang sudah login.
+    if (($_SESSION['skema_versi'] ?? 0) < SKEMA_VERSI) {
+        pastikanSkema();
+        $_SESSION['skema_versi'] = SKEMA_VERSI;
     }
 }
 
